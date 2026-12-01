@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16.15-alpine
+    image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
     restart: unless-stopped
     logging:
       driver: local
@@ -11,14 +11,16 @@ services:
       POSTGRES_DB: verum
       POSTGRES_USER: verum
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configure POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: --data-checksums
     volumes:
       - postgres-data:/var/lib/postgresql/data
     stop_grace_period: 60s
-    mem_limit: 1g
+    mem_limit: 768m
+    cpus: 0.75
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U verum -d verum']
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, verum, -d, verum]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -37,18 +39,25 @@ services:
         max-file: '3'
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Configure REDIS_PASSWORD}
-    command: [sh, -ec, 'exec redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"']
+    command: [sh, -ec, 'exec redis-server --appendonly yes --maxmemory 96mb --maxmemory-policy allkeys-lru --requirepass "$$REDIS_PASSWORD"']
     volumes:
       - redis-data:/data
-    mem_limit: 384m
+    mem_limit: 192m
+    cpus: 0.25
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --raw ping | grep -qx PONG']
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       verum:
         aliases: [verum-redis]
 
   rabbitmq:
     image: rabbitmq:4-alpine@sha256:6931816af1a943f471c038b278835d36692d55dec769232739296bb91b7de0f5
+    hostname: ${RABBITMQ_NODE_HOSTNAME:-verum-rabbitmq}
     restart: unless-stopped
     logging:
       driver: local
@@ -60,12 +69,14 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Configure RABBITMQ_PASSWORD}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
-    mem_limit: 1g
+      - ./rabbitmq.conf:/etc/rabbitmq/conf.d/30-verum.conf:ro
+    mem_limit: 512m
+    cpus: 0.75
     stop_grace_period: 60s
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      test: [CMD, rabbitmq-diagnostics, -q, check_running]
       interval: 15s
       timeout: 10s
       retries: 10

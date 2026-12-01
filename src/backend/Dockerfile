@@ -67,5 +67,4 @@ RUN --mount=type=cache,id=verum-nuget,target=/root/.nuget/packages \
 FROM runtime AS migrations
 COPY --from=migration-build --chown=app:app /out/migrations/ /app/
 COPY --chmod=755 deploy/scripts/migrate.sh /app/migrate.sh
-ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/dotnet-bundles
 ENTRYPOINT ["/app/migrate.sh"]

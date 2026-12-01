@@ -16,10 +16,12 @@ services:
         max-file: "3"
     read_only: true
     tmpfs:
-      - /tmp:size=512m,mode=1777
-    mem_limit: 2g
+      - /tmp:size=192m,mode=1777
+    mem_limit: 896m
+    cpus: 0.75
+    pids_limit: 256
     stop_grace_period: 210s
-    shm_size: 1g
+    shm_size: 384m
     networks:
       verum:
         aliases:

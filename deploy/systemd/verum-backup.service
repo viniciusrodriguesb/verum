@@ -1,0 +1,22 @@
+[Unit]
+Description=Backup externo criptografado do Verum
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=verum-deploy
+EnvironmentFile=/etc/verum/backup.env
+Environment=RESTIC_CACHE_DIR=/var/cache/verum-backup
+ExecStart=/bin/bash /opt/verum/repo/deploy/scripts/backup-offsite.sh /opt/verum
+UMask=0077
+CacheDirectory=verum-backup
+CacheDirectoryMode=0700
+ProtectSystem=strict
+ReadWritePaths=/opt/verum
+PrivateTmp=true
+NoNewPrivileges=true
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

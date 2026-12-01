@@ -1,11 +1,17 @@
 {
   email {$ACME_EMAIL}
-  admin off
+  admin unix//run/caddy/admin.sock
 }
 
 {$WEB_HOST} {
   encode zstd gzip
-  handle /api/* {
+  header {
+    Strict-Transport-Security "max-age=86400"
+    X-Content-Type-Options nosniff
+    Referrer-Policy strict-origin-when-cross-origin
+  }
+  @backend path /api/* /health/live /health/ready
+  handle @backend {
     reverse_proxy verum-api:8080
   }
   handle {
@@ -14,5 +20,10 @@
 }
 
 {$SSO_HOST} {
+  header {
+    Strict-Transport-Security "max-age=86400"
+    X-Content-Type-Options nosniff
+    Referrer-Policy strict-origin-when-cross-origin
+  }
   reverse_proxy verum-keycloak:8080
 }

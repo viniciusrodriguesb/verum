@@ -1,6 +1,6 @@
 # Deploy independente do Verum
 
-O destino inicial é uma VPS Linux com Docker Engine e Compose, arquitetura x86_64. A hospedagem compartilhada tradicional não atende a API e workers. Não há servidor, domínio ou credenciais configurados ainda: os arquivos estão preparados; nenhuma implantação pública foi realizada.
+O destino inicial é uma VPS Linux x86_64 com Docker Engine e Compose. O [runbook do Verum](operacao.md) registra o orçamento de recursos para uma Hostinger KVM 2, a configuração de entrada do Verum, a validação e a recuperação. A operação da VPS e a configuração do proxy compartilhado ficam sob responsabilidade da infraestrutura do host.
 
 ## Unidades de implantação
 
@@ -41,16 +41,16 @@ Os arquivos de ambiente ficam somente na VPS. O workflow não envia credenciais 
 ## Preparar a primeira VPS
 
 1. Instale Docker Engine, o plugin Docker Compose, Bash, flock e tar. Crie o usuário de deploy, configure sua chave e dê a ele um diretório próprio /opt/verum.
-2. Copie este repositório ou seus arquivos deploy para a VPS. Execute bash deploy/scripts/prepare-vps.sh /opt/verum com o usuário de deploy. O script cria diretórios e a rede verum (172.30.0.0/24), sem instalar pacotes ou remover recursos existentes.
+2. Copie este repositório ou seus arquivos deploy para a VPS. Execute `bash deploy/scripts/prepare-vps.sh /opt/verum` com o usuário de deploy. O script cria diretórios, a rede de dados `verum` e a rede `verum-ingress` com IP reservado para o Caddy. Revise possíveis conflitos de subnets antes de preparar a VPS.
 3. Copie os exemplos de deploy/config para /opt/verum/config, removendo apenas o sufixo .example. Preencha todas as senhas/domínios e revise os arquivos; CHANGE_ME é apenas um marcador. Mantenha arquivos .env com permissão 600 e diretório config com 700. Defina também `export VERUM_CONFIG_DIR=/opt/verum/config` na sessão usada pelos comandos Compose. O arquivo público web.configuracao.json precisa de permissão 644 para ser lido pelo Nginx sem root.
 4. Aponte os registros DNS A/AAAA dos hosts do frontend e do SSO para a VPS. Abra somente SSH restrito, HTTP 80 e HTTPS 443; banco, Redis, RabbitMQ, API e Keycloak não são publicados diretamente.
 5. Inicie as dependências com docker compose --env-file /opt/verum/config/infra.env -p verum-infra -f deploy/infra/compose.yaml up -d --wait. Use senhas fortes diferentes por serviço. A identidade possui PostgreSQL e volume próprios.
 6. Execute os CIs em main para publicar as imagens e obtenha seus digests.
 7. Implante Keycloak com sua ação própria. O deploy garante a criação inicial de seu PostgreSQL, sem recriá-lo nos upgrades. A imagem exige HTTPS. Cadastro dispensa confirmação por e-mail e recuperação por e-mail fica desabilitada neste MVP. O import inicial cria o realm apenas quando ele ainda não existe.
 8. Implante API e workers, informando também o digest da imagem migrations da mesma release. Implante o frontend. Os pacotes pagos e a IA continuam desabilitados até sua configuração específica.
-9. Inicie a entrada HTTPS com docker compose --env-file /opt/verum/config/edge.env -p verum-edge -f deploy/edge/compose.yaml up -d. O Caddy gerencia certificados públicos e envia /api ao backend, o restante ao frontend, e o host do SSO ao Keycloak.
+9. Em uma VPS dedicada ao Verum, inicie a entrada HTTPS com `docker compose --env-file /opt/verum/config/edge.env -p verum-edge -f deploy/edge/compose.yaml up -d`. Em uma VPS compartilhada, configure o proxy da VPS para encaminhar ao Verum pela rede `verum-ingress`. Consulte [os requisitos do Verum para a entrada HTTP](operacao.md#redes-e-entrada-http).
 
-O mesmo endereço público do frontend é usado pela API, preservando cookies e chamadas relativas /api sem CORS adicional. O Angular lê a configuração pública montada em runtime; trocar a URL do Keycloak não exige recompilar o frontend. Mantenha HEALTHCHECK_HOST igual ao host permitido da API. API e Keycloak confiam apenas na rede privada do proxy. Se mudar o subnet, ajuste também ReverseProxy__KnownNetworks e KC_PROXY_TRUSTED_ADDRESSES.
+O mesmo endereço público do frontend é usado pela API, preservando cookies e chamadas relativas `/api` sem CORS adicional. O Angular lê a configuração pública montada em runtime. Mantenha `HEALTHCHECK_HOST` igual ao host permitido da API. API e Keycloak confiam apenas no IP reservado do proxy. Se mudar o endereço, alinhe `ReverseProxy__KnownNetworks__0` e `KC_PROXY_TRUSTED_ADDRESSES` conforme o [runbook](operacao.md).
 
 A API persiste as chaves de Data Protection em volume próprio, preservando o cookie de visitante entre atualizações. Não remova volumes durante o deploy. Em várias VPS, as chaves precisam de armazenamento compartilhado e protegido; um volume local não atende a vários hosts.
 
@@ -72,13 +72,13 @@ A primeira versão usa uma VPS e recria o container escolhido, podendo haver bre
 
 O exemplo de Descoberta habilita KaBuM, Amazon, Kalunga e Decathlon. Carrefour respondeu com bloqueio na carga local de 29/10/2026 e ficou fora da lista de produção. Seu perfil permanece disponível para revalidação explícita; não contorne CAPTCHA nem trate bloqueio como ausência de produto. Revalide todas as fontes no IP da VPS antes da abertura pública.
 
-O estado da última implantação fica em /opt/verum/state/SERVICE.current e a anterior em SERVICE.previous. Para retornar uma aplicação, execute sua ação com o digest anterior e as migrations correspondentes. Verifique compatibilidade antes de voltar binários. Keycloak pode alterar seu banco interno durante upgrades: faça backup e siga suas notas de versão; não tente rollback automático sobre schema atualizado. Backups, restauração, alertas e políticas de retenção de imagens precisam ser operados na VPS.
+O estado da última implantação fica em `/opt/verum/state/SERVICE.current` e a anterior em `SERVICE.previous`. Quando o novo container falha na validação, o deploy tenta voltar ao digest e manifesto da última release saudável, mantém o resultado do job como falha e preserva o schema aplicado. Isso exige arquivos de release preservados e migrations compatíveis com a versão anterior. Keycloak pode alterar seu banco durante upgrades e segue recuperação manual. O [runbook](operacao.md) descreve o rollback e a validação.
 
 Não há deploy automático do banco, do proxy ou de outra aplicação como efeito de atualizar um serviço. A única preparação automática é a migração coordenada do backend ou a criação inicial do banco próprio do Keycloak.
 
 ## Validar e ampliar
 
-Para gerar dumps privados do banco da aplicação e do Keycloak, execute `VERUM_CONFIG_DIR=/opt/verum/config bash deploy/scripts/backup.sh /opt/verum/backups`. O script usa os projetos Compose existentes, não interrompe serviços, gera checksums e só publica o diretório quando os dois dumps terminam. Não remove backups antigos nem inclui credenciais, chaves de Data Protection ou definições do RabbitMQ. Proteja e copie esses itens separadamente; mantenha cópia externa criptografada e uma política de retenção. Os dumps dos dois bancos não representam um snapshot distribuído simultâneo.
+Para gerar dumps locais privados do banco da aplicação e do Keycloak, execute `VERUM_CONFIG_DIR=/opt/verum/config bash deploy/scripts/backup.sh /opt/verum/backups`. Use `deploy/scripts/backup-offsite.sh` para enviar esses dumps, as chaves de Data Protection, a configuração e o estado de deploy a um repositório Restic externo por HTTPS. Os dumps representam instantes próprios de cada banco. Veja [backup e recuperação](operacao.md#backup-e-recuperação).
 
 Antes da primeira liberação, restaure cada dump em banco descartável com `pg_restore --exit-on-error --no-owner --no-acl`, valide migrations, contagens e login/fluxos. Nunca ensaie a restauração sobre o banco em uso. Configure a execução periódica no servidor apenas quando a infraestrutura existir; um arquivo de backup sem ensaio de restauração não comprova recuperação.
 

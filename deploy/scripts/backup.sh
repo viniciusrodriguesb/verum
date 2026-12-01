@@ -13,7 +13,11 @@ export APP_IMAGE="${APP_IMAGE:-ghcr.io/validation/unused@sha256:$(printf '%064d'
 mkdir -p -- "$destination"
 destination="$(cd "$destination" && pwd)"
 temporary="$(mktemp -d "$destination/.verum-backup-XXXXXX")"
-trap 'rm -rf -- "$temporary"' EXIT
+cleanup() {
+  rm -f -- "$temporary/verum.dump" "$temporary/keycloak.dump" "$temporary/SHA256SUMS"
+  rmdir -- "$temporary"
+}
+trap cleanup EXIT
 
 docker compose --env-file "$config/infra.env" -p verum-infra -f "$repo/deploy/infra/compose.yaml" \
   exec -T postgres sh -ec 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$temporary/verum.dump"

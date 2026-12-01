@@ -46,6 +46,7 @@ secrets.json
 .env.*
 !.env.example
 !.env.*.example
+deploy/config/*.env
 
 # Certificates and private keys
 *.pfx

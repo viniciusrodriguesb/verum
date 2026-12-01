@@ -17,21 +17,36 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
-    mem_limit: 1g
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 192
     stop_grace_period: 60s
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/8080;
+          printf 'GET /health/ready HTTP/1.0\r\nHost: %s\r\n\r\n' "$${HEALTHCHECK_HOST:-localhost}" >&3;
+          head -n 1 <&3 | grep -q ' 200 '
     volumes:
       - api-keys:/var/lib/verum/keys
     expose:
       - "8080"
     networks:
-      verum:
+      ingress:
         aliases:
           - verum-api
+      verum: {}
 
 volumes:
   api-keys:
 
 networks:
+  ingress:
+    external: true
+    name: verum-ingress
   verum:
     external: true
     name: verum

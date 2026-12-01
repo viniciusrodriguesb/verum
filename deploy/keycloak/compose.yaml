@@ -14,18 +14,20 @@ services:
       options:
         max-size: 10m
         max-file: "3"
-    mem_limit: 2g
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
     stop_grace_period: 60s
     expose:
       - "8080"
     networks:
-      verum:
+      ingress:
         aliases:
           - verum-keycloak
       identity: {}
 
   postgres:
-    image: postgres:16.15-alpine
+    image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -33,9 +35,11 @@ services:
       POSTGRES_DB: keycloak
       POSTGRES_USER: keycloak
       POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?Configure KEYCLOAK_DB_PASSWORD}
+      POSTGRES_INITDB_ARGS: --data-checksums
     volumes:
       - keycloak-db:/var/lib/postgresql/data
-    mem_limit: 512m
+    mem_limit: 384m
+    cpus: 0.5
     stop_grace_period: 60s
     logging:
       driver: local
@@ -43,7 +47,7 @@ services:
         max-size: 10m
         max-file: "3"
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -U keycloak -d keycloak']
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, keycloak, -d, keycloak]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -56,6 +60,6 @@ volumes:
 networks:
   identity:
     internal: true
-  verum:
+  ingress:
     external: true
-    name: verum
+    name: verum-ingress

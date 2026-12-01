@@ -28,7 +28,7 @@ compose() {
   shift
   local env_args=()
   [[ ! -f "$VERUM_CONFIG_DIR/$selected.env" ]] || env_args=(--env-file "$VERUM_CONFIG_DIR/$selected.env")
-  docker compose "${env_args[@]}" -p "verum-$selected" -f "$repo/deploy/$selected/compose.yaml" "$@"
+  docker compose "${env_args[@]}" -p "verum-$selected" -f "${COMPOSE_MANIFEST:-$repo/deploy/$selected/compose.yaml}" "$@"
 }
 
 migrate() {
@@ -39,7 +39,8 @@ migrate() {
   if [[ ! -f "$root/state/migrations.current" ]] || [[ "$(cat "$root/state/migrations.current")" != "$migration_ref" ]]; then
     APP_IMAGE="$migration_ref" compose migrations pull migrations
     APP_IMAGE="$migration_ref" compose migrations run --rm --no-deps migrations
-    printf '%s\n' "$migration_ref" > "$root/state/migrations.current"
+    printf '%s\n' "$migration_ref" > "$root/state/migrations.next"
+    mv -f "$root/state/migrations.next" "$root/state/migrations.current"
   fi
   flock -u 9
 }
@@ -49,6 +50,9 @@ if [[ "$service" == migrations ]]; then
   APP_IMAGE="$image" compose migrations pull migrations
   APP_IMAGE="$image" compose migrations run --rm --no-deps migrations
 else
+  manifest="$repo/deploy/$service/compose.yaml"
+  APP_IMAGE="$image" compose "$service" config --quiet
+  APP_IMAGE="$image" compose "$service" pull "$service"
   case "$service" in
     api|worker-descoberta|worker-radar)
       [[ -n "$migration_image" ]] || { echo "Informe o digest das migrations da mesma release" >&2; exit 1; }
@@ -58,10 +62,25 @@ else
       APP_IMAGE="$image" compose keycloak up -d --wait --no-recreate postgres
       ;;
   esac
-  APP_IMAGE="$image" compose "$service" pull "$service"
-  APP_IMAGE="$image" compose "$service" up -d --no-deps --wait --wait-timeout 180 "$service"
+  if ! APP_IMAGE="$image" compose "$service" up -d --no-deps --wait --wait-timeout 180 "$service"; then
+    if [[ "$service" != keycloak && -f "$root/state/$service.release" && -f "$root/state/$service.current" ]]; then
+      mapfile -t previous_release < "$root/state/$service.release"
+      if [[ "${previous_release[0]:-}" == "$(cat "$root/state/$service.current")" && -f "${previous_release[1]:-}" ]] &&
+        APP_IMAGE="${previous_release[0]}" COMPOSE_MANIFEST="${previous_release[1]}" compose "$service" up -d --no-deps --wait --wait-timeout 180 "$service"; then
+        printf 'A atualização falhou. O serviço %s voltou à release anterior.\n' "$service" >&2
+        exit 1
+      fi
+    fi
+    printf 'A atualização falhou para %s. Confira o serviço e siga o rollback do runbook.\n' "$service" >&2
+    exit 1
+  fi
 fi
 
 if [[ -f "$root/state/$service.current" ]]; then cp "$root/state/$service.current" "$root/state/$service.previous"; fi
-printf '%s\n' "$image" > "$root/state/$service.current"
+if [[ "$service" != migrations ]]; then
+  printf '%s\n' "$image" "$manifest" > "$root/state/$service.release.next"
+  mv -f "$root/state/$service.release.next" "$root/state/$service.release"
+fi
+printf '%s\n' "$image" > "$root/state/$service.next"
+mv -f "$root/state/$service.next" "$root/state/$service.current"
 echo "Implantação concluída: $service"
