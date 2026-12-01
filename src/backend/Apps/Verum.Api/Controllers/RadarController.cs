@@ -2,11 +2,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Verum.BuildingBlocks.Erros;
-using Verum.Modules.Radar.Contratos.Configuracoes;
 using Verum.Modules.Assinaturas.Contratos;
 using Verum.Modules.Contas.Contratos;
 using Verum.Modules.Ofertas.Contratos.Radar;
 using Verum.Modules.Radar.Contratos;
+using Verum.Modules.Radar.Contratos.Configuracoes;
 using Verum.Modules.Radar.Contratos.DTOs;
 
 namespace Verum.Api.Controllers;

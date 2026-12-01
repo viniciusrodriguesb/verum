@@ -1,12 +1,12 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
-using Verum.Modules.Acesso.Aplicacao.Configuracoes;
-using Verum.Modules.Radar.Contratos.Configuracoes;
 using Verum.BuildingBlocks.Erros;
+using Verum.Modules.Acesso.Aplicacao.Configuracoes;
 using Verum.Modules.Assinaturas.Contratos;
 using Verum.Modules.Assinaturas.Contratos.DTOs;
 using Verum.Modules.Contas.Contratos;
+using Verum.Modules.Radar.Contratos.Configuracoes;
 
 namespace Verum.Api.Controllers;
 

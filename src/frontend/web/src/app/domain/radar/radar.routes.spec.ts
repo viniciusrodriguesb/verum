@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AutenticacaoService } from '@core/autenticacao/services/autenticacao.service';
+import { RadarEmPreparacaoComponent } from './em-preparacao/em-preparacao';
 import { ROTAS_RADAR } from './radar.routes';
 
 describe('Radar em preparação', () => {
@@ -19,13 +20,15 @@ describe('Radar em preparação', () => {
           ],
         });
 
-        const harness = await RouterTestingHarness.create(rota);
+        const harness = await RouterTestingHarness.create();
+
+        await harness.navigateByUrl(rota, RadarEmPreparacaoComponent);
 
         expect(harness.routeNativeElement?.textContent).toContain(
           'O Radar ainda não está disponível',
         );
         expect(harness.routeNativeElement?.querySelector('form')).toBeNull();
-      }, 15000);
+      });
     }
   }
 });

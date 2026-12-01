@@ -1,7 +1,7 @@
+using Microsoft.Extensions.Options;
 using Verum.CrossCutting.Mensageria;
 using Verum.Modules.Notificacoes.Contratos;
 using Verum.Modules.Radar.Contratos;
-using Microsoft.Extensions.Options;
 using Verum.Modules.Radar.Contratos.Configuracoes;
 
 namespace Verum.Worker.Radar.Agendamentos;

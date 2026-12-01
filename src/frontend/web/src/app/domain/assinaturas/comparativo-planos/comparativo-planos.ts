@@ -52,7 +52,7 @@ export class ComparativoPlanosComponent implements OnInit {
         VISITANTE: 'Experimente a busca, sem criar uma conta.',
         FREE: 'Seu ponto de partida para comparar com mais frequência.',
         BUSCA_PLUS: 'Mais buscas para pesquisar suas próximas compras.',
-      VERUM_PLUS: 'A proposta de acompanhar preços, disponível após a liberação do Radar.',
+        VERUM_PLUS: 'A proposta de acompanhar preços, disponível após a liberação do Radar.',
       }[codigo] ?? ''
     );
   }
