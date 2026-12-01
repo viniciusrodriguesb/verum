@@ -37,6 +37,8 @@ describe('Home e cota da busca', () => {
   });
 
   afterEach(() => {
+    http.match('/api/v1/assinaturas/comparativo').forEach((pedido) => pedido.flush([]));
+
     fixture.destroy();
 
     http.verify();

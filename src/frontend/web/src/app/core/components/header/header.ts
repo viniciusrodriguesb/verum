@@ -21,6 +21,11 @@ export class Header {
 
   protected readonly itensMenu: readonly ItemMenu[] = [
     {
+      rotulo: 'Planos',
+      rota: '/',
+      fragmento: 'planos',
+    },
+    {
       rotulo: 'Buscar preços',
       rota: '/',
     },

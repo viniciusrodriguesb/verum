@@ -46,7 +46,7 @@ const ROTULOS_DESTAQUE: Readonly<Record<DestaqueOferta, string>> = {
     LucideTruck,
   ],
   host: {
-    class: 'block min-w-0',
+    class: 'block h-full min-w-0',
     '(document:click)': 'fecharAoClicarFora($event)',
     '(document:keydown.escape)': 'fecharExplicacao()',
   },

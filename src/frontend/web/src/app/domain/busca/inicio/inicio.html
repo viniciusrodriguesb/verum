@@ -83,9 +83,9 @@
           <p class="mt-3 text-left text-sm text-slate-600">
             Pode esperar?
             <a routerLink="/radar" class="text-emerald-800 underline"
-              >Acompanhe um anúncio com o Radar</a
+              >Conheça o Radar (em preparação)</a
             >
-            · Incluído no Verum Plus, conforme disponibilidade.
+            · Ativação temporariamente indisponível.
           </p>
           <div id="estado-busca"><verum-cota-busca /></div>
         </form>
@@ -216,8 +216,8 @@
             </h2>
 
             <p class="mt-2 text-sm leading-6 text-slate-600">
-              Defina sua meta e acompanhe o preço do anúncio. Incluído no Verum Plus. Consulte a
-              disponibilidade.
+              Estamos preparando o monitoramento e os avisos de preço. O Radar ainda não está
+              disponível para ativação.
             </p>
           </div>
 
@@ -234,27 +234,7 @@
     </div>
   </section>
 
-  <section class="bg-white px-5 py-7 pb-24 lg:pb-7" aria-labelledby="titulo-consultar-ofertas">
-    <div
-      class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-5 sm:flex-row sm:items-center"
-    >
-      <div>
-        <h2 id="titulo-consultar-ofertas" class="font-heading text-verum-navy text-lg font-bold">
-          Encontre ofertas para o que você procura
-        </h2>
-        <p class="mt-1 text-sm leading-6 text-slate-600">
-          Informe um produto e modelo para consultar as fontes disponíveis e comparar os resultados.
-        </p>
-      </div>
-      <button
-        type="button"
-        (click)="focarBusca()"
-        class="bg-verum-blue inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg px-5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
-      >
-        Pesquisar um produto
-      </button>
-    </div>
-  </section>
+  <verum-comparativo-planos />
   <footer
     class="mx-auto flex max-w-7xl flex-wrap gap-4 border-t border-slate-200 px-5 py-6 pb-24 text-sm lg:pb-6"
     aria-label="Informações institucionais"

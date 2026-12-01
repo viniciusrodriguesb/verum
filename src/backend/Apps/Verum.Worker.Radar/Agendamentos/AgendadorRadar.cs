@@ -1,10 +1,13 @@
 using Verum.CrossCutting.Mensageria;
 using Verum.Modules.Notificacoes.Contratos;
 using Verum.Modules.Radar.Contratos;
+using Microsoft.Extensions.Options;
+using Verum.Modules.Radar.Contratos.Configuracoes;
 
 namespace Verum.Worker.Radar.Agendamentos;
 
-public sealed class AgendadorRadar(IServiceScopeFactory scopes, ILogger<AgendadorRadar> logger) : BackgroundService
+public sealed class AgendadorRadar(IServiceScopeFactory scopes, ILogger<AgendadorRadar> logger,
+  IOptions<RadarOptions> options) : BackgroundService
 {
   protected override async Task ExecuteAsync(CancellationToken stoppingToken)
   {
@@ -12,6 +15,8 @@ public sealed class AgendadorRadar(IServiceScopeFactory scopes, ILogger<Agendado
 
     do
     {
+      if (!options.Value.Habilitado) continue;
+
       await ExecutarEtapaAsync("Agendamento", async provider =>
       {
         var radar = provider.GetRequiredService<IProcessamentoRadarService>();

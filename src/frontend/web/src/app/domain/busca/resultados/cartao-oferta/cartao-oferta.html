@@ -1,5 +1,5 @@
 <article
-  class="flex flex-col rounded-xl border bg-white transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+  class="flex h-full flex-col rounded-xl border bg-white transition-[border-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
   [ngClass]="
     oferta().destaque === 'melhor-escolha'
       ? 'border-blue-500 shadow-sm shadow-blue-600/10'
@@ -41,7 +41,7 @@
 
       <div class="order-1 min-w-0 lg:order-2">
         <h2
-          class="font-heading text-verum-navy text-base leading-5 font-bold"
+          class="font-heading text-verum-navy line-clamp-3 min-h-15 text-base leading-5 font-bold break-words"
           [attr.title]="oferta().produto"
         >
           {{ oferta().produto }}
@@ -169,7 +169,7 @@
       >
         <svg lucideRadar [size]="18" [strokeWidth]="1.9" aria-hidden="true"></svg>
 
-        <span>Acompanhar preço</span>
+        <span>Radar em preparação</span>
       </a>
     </div>
   </div>
@@ -220,6 +220,7 @@
             Fechar
           </button>
         </div>
+        <p class="mb-3 text-sm leading-5 font-semibold break-words">{{ oferta().produto }}</p>
         <div class="grid grid-cols-3 gap-2 text-center">
           <div>
             <svg

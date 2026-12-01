@@ -2,14 +2,15 @@ import { Routes } from '@angular/router';
 
 export const ROTAS_RADAR: Routes = [
   {
-    path: 'criar',
-    title: 'Criar alerta | Verum Radar',
-    loadComponent: () => import('./meus-radares/meus-radares').then((m) => m.MeusRadaresComponent),
+    path: 'em-preparacao',
+    title: 'Radar em preparação — Verum',
+    loadComponent: () =>
+      import('./em-preparacao/em-preparacao').then((m) => m.RadarEmPreparacaoComponent),
   },
   {
     path: '',
-    title: 'Meus radares | Verum Radar',
-    loadComponent: () =>
-      import('./meus-radares/meus-radares').then((componente) => componente.MeusRadaresComponent),
+    pathMatch: 'full',
+    redirectTo: 'em-preparacao',
   },
+  { path: '**', redirectTo: 'em-preparacao' },
 ];

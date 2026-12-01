@@ -7,11 +7,18 @@ import { inject, Injectable } from '@angular/core';
 import { timeout } from 'rxjs';
 import { AssinaturaConsulta } from '../dtos/assinatura-consulta.dto';
 import { PlanoConsulta } from '../dtos/plano-consulta.dto';
+import { PlanoComparativo } from '../dtos/plano-comparativo.dto';
 import { SolicitarAssinatura } from '../dtos/solicitar-assinatura.dto';
 
 @Injectable({ providedIn: 'root' })
 export class AssinaturasService {
   private readonly http = inject(HttpClient);
+
+  compararPlanos() {
+    return this.http
+      .get<readonly PlanoComparativo[]>('/api/v1/assinaturas/comparativo')
+      .pipe(timeout(TEMPO_LIMITE_API_MS));
+  }
 
   listarPlanos() {
     return this.http

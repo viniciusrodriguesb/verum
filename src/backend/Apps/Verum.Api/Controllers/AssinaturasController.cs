@@ -1,4 +1,8 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Options;
+using Verum.Modules.Acesso.Aplicacao.Configuracoes;
+using Verum.Modules.Radar.Contratos.Configuracoes;
 using Verum.BuildingBlocks.Erros;
 using Verum.Modules.Assinaturas.Contratos;
 using Verum.Modules.Assinaturas.Contratos.DTOs;
@@ -6,8 +10,34 @@ using Verum.Modules.Contas.Contratos;
 
 namespace Verum.Api.Controllers;
 
-public sealed class AssinaturasController(IAssinaturasService assinaturas, IContaService contas) : AppController
+public sealed class AssinaturasController(IAssinaturasService assinaturas, IContaService contas,
+  IOptions<AcessoOptions> acesso, IOptions<RadarOptions> radar) : AppController
 {
+  [AllowAnonymous]
+  [HttpGet("comparativo")]
+  public async Task<ActionResult<IReadOnlyList<PlanoComparativo>>> Comparativo(CancellationToken cancellationToken)
+  {
+    var disponiveis = await assinaturas.ListarPlanosAsync(cancellationToken);
+
+    var codigos = new[] { "VISITANTE", "FREE", "BUSCA_PLUS", "VERUM_PLUS" };
+
+    return Ok(codigos.Select(codigo =>
+    {
+      var plano = disponiveis.FirstOrDefault(x => x.Codigo == codigo);
+
+      var gratuito = codigo is "VISITANTE" or "FREE";
+
+      var limite = codigo == "VISITANTE" ? acesso.Value.LimiteVisitanteDiario
+        : codigo == "FREE" ? acesso.Value.LimiteFreeDiario : acesso.Value.LimitePagoDiario;
+
+      return new PlanoComparativo(codigo, limite, codigo != "VISITANTE",
+        gratuito ? 0 : plano?.ValorMensal, plano?.Moeda ?? "BRL", plano is not null,
+        codigo == "VERUM_PLUS" ? radar.Value.LimiteMonitoramentos : 0,
+        codigo == "VERUM_PLUS" ? radar.Value.IntervaloVerificacaoMinutos : 0,
+        codigo == "VERUM_PLUS" && radar.Value.Habilitado);
+    }).ToArray());
+  }
+
   [HttpGet("planos")]
   public async Task<ActionResult<IReadOnlyList<PlanoConsulta>>> Planos(CancellationToken cancellationToken) =>
     Ok(await assinaturas.ListarPlanosAsync(cancellationToken));

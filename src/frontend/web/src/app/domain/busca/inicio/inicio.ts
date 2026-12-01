@@ -19,6 +19,7 @@ import { IniciarBuscaService } from '../services/iniciar-busca.service';
 import { IlustracaoRadarComponent } from '@shared/components/ilustracao-radar/ilustracao-radar';
 
 import { Header } from '@core/components/header/header';
+import { ComparativoPlanosComponent } from '@domain/assinaturas/comparativo-planos/comparativo-planos';
 
 import { normalizarTermoBusca, validarTermoBusca } from '../validators/termo-busca.validator';
 
@@ -36,6 +37,7 @@ interface EtapaFuncionamento {
   standalone: true,
   imports: [
     Header,
+    ComparativoPlanosComponent,
     CotaBuscaComponent,
     NavegacaoMobileComponent,
     NgClass,
@@ -104,11 +106,6 @@ export class InicioComponent {
     return this.inicioBusca.bloqueada(
       normalizarTermoBusca(this.formularioBusca.controls.termo.value),
     );
-  }
-
-  protected focarBusca(): void {
-    this.focarCampoBusca();
-    this.inputBusca().nativeElement.scrollIntoView({ block: 'center', behavior: 'instant' });
   }
 
   protected buscar(): void {

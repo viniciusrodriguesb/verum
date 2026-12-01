@@ -349,3 +349,11 @@ docs(readme): atualiza convenções do projeto
 - [Keycloak JavaScript Adapter](https://www.keycloak.org/securing-apps/javascript-adapter)
 - [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/)
 - [Pipelines e implantação do monorepo](../../../deploy/README.md)
+
+## Radar temporariamente em preparação
+
+Enquanto os canais não estiverem prontos, todas as rotas `/radar/**` redirecionam para `/radar/em-preparacao`, inclusive URLs de criação e rotas antigas. Os componentes operacionais não são carregados pelo roteador; o bloqueio não depende de login ou plano. Home, resultados e comparativo sinalizam indisponibilidade, e o CTA de contratação do Verum Plus fica desabilitado.
+
+Mantenha `Radar__Habilitado=false` na API e no Worker Radar de cada ambiente. Os arquivos Development e os exemplos de produção estão desabilitados. A API mantém a consulta pública de capacidade, mas rejeita as operações do Radar com indisponibilidade; o agendador não processa nem despacha avisos enquanto desabilitado. Não há exclusão de metas ou notificações existentes.
+
+A futura liberação exige alteração explícita das rotas e da comunicação do frontend, validação dos canais e ativação coordenada da configuração da API e do worker. Ligar somente a configuração não reabre as telas. Publicar o novo build do frontend e atualizar os serviços/configurações são etapas independentes; alterações locais não atualizam o Cloudflare Pages automaticamente.
