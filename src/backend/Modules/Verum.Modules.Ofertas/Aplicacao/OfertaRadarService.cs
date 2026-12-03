@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Verum.Modules.Ofertas.Contratos.Descoberta;
@@ -33,6 +34,18 @@ internal sealed class OfertaRadarService(OfertasDbContext db, IConsultaLoja cons
 
     if (!consulta.Disponivel || !options.Value.Lojas.ContainsKey(atual.Fonte)) return null;
 
+    var anuncio = await consulta.VerificarAnuncioAsync(atual.Fonte, atual.Url, cancellationToken);
+
+    if (anuncio?.Disponivel == false || anuncio?.Condicao is "usado" or "recondicionado") return null;
+
+    var evidencia = await db.Observacoes.AsNoTracking().Where(x => x.Id == atual.ObservacaoId)
+      .Select(x => x.Evidencia).SingleOrDefaultAsync(cancellationToken);
+
+    using var detalhes = evidencia is null ? null : JsonDocument.Parse(evidencia);
+
+    if (detalhes?.RootElement.TryGetProperty("vendedor", out var vendedor) == true && vendedor.ValueKind == JsonValueKind.String
+      && !string.Equals(vendedor.GetString()?.Trim(), anuncio?.Vendedor?.Trim(), StringComparison.OrdinalIgnoreCase)) return null;
+
     // Mesmo executor e seletores da Busca. Identidade provisória por anúncio: nunca troca de variante.
     var termo = string.Join(' ', atual.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(8));
 
@@ -50,11 +63,13 @@ internal sealed class OfertaRadarService(OfertasDbContext db, IConsultaLoja cons
     if (!pix) item.Campos.TryGetValue("preco", out texto);
 
     if (!NormalizacaoPreco.Tentar(texto, out var preco) || preco <= 0
+      || !pix && anuncio?.PrecoTotal is decimal confirmado && confirmado != preco
       || atual.Condicao.Contains("PIX", StringComparison.OrdinalIgnoreCase) != pix) return null;
 
     await ofertas.RegistrarAsync(atual.VarianteId, new OfertaDescoberta(atual.Nome, atual.Url, preco,
       atual.Condicao,
-      atual.ImagemUrl, atual.Fonte, false, "Anúncio reencontrado pelo executor compartilhado.", resultado.ConsultadaEm), cancellationToken);
+      atual.ImagemUrl, atual.Fonte, false, "Anúncio reencontrado pelo executor compartilhado.", resultado.ConsultadaEm,
+      anuncio?.Disponivel, anuncio?.Condicao, anuncio?.Vendedor), cancellationToken);
 
     return await ObterAsync(ofertaId, cancellationToken);
   }

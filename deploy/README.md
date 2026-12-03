@@ -103,6 +103,8 @@ A API persiste as chaves de Data Protection em volume próprio, preservando o co
 
 As migrations são bundles EF Core em imagem própria, sem instalar SDK no servidor. Cada deploy de API/worker exige o digest das migrations da mesma release. O executor usa uma trava de arquivo comum na VPS; se esse digest já foi aplicado com sucesso, não reaplica. O comando de migração também pode ser executado pela ação Deploy Migrations, antes de qualquer aplicação.
 
+Para a alteração de cota, aplique a migration de Acesso antes de atualizar API e Worker Descoberta para a mesma release. A coluna aceita registros legados como consumos já confirmados.
+
 Cada contexto mantém seu schema e histórico; não existe uma transação única entre todos os schemas durante a atualização. Em falha, o serviço escolhido não é atualizado, o marcador não é gravado e a execução seguinte retoma as migrations faltantes. Não são executadas migrations Down automaticamente.
 
 Mudanças de banco e contratos de mensagens devem seguir expandir/migrar/remover: versões antiga e nova podem coexistir durante o deploy independente. Uma remoção de coluna ou mudança incompatível exige plano específico; as travas não tornam uma mudança destrutiva compatível.
@@ -115,7 +117,7 @@ Os workers contêm somente Chromium e suas dependências Linux na versão corres
 
 A primeira versão usa uma VPS e recria o container escolhido, podendo haver breve indisponibilidade desse serviço. Deploy independente não significa zero downtime ou alta disponibilidade. API e workers podem ter réplicas quando necessário; a capacidade depende de memória, CPU, conexões PostgreSQL, broker e provedores. Os limites são tetos, não reservas; meça a carga antes de ajustar ou escolher o plano da VPS.
 
-O exemplo de Descoberta habilita KaBuM, Amazon, Kalunga e Decathlon. Carrefour respondeu com bloqueio na carga local de 29/10/2026 e ficou fora da lista de produção. Seu perfil permanece disponível para revalidação explícita; não contorne CAPTCHA nem trate bloqueio como ausência de produto. Revalide todas as fontes no IP da VPS antes da abertura pública.
+O exemplo de Descoberta habilita Amazon, KaBuM, Kalunga, Decathlon, MadeiraMadeira e Nagem. Em instalações existentes, atualize a lista `Busca__Lojas__*` do worker para habilitar os novos perfis. Carrefour respondeu com bloqueio na carga local de 29/10/2026 e ficou fora da lista de produção. Seu perfil permanece disponível para revalidação explícita; não contorne CAPTCHA nem trate bloqueio como ausência de produto. Revalide todas as fontes no IP da VPS antes da abertura pública.
 
 O estado da última implantação fica em `/opt/verum/state/SERVICE.current` e a anterior em `SERVICE.previous`. Quando o novo container falha na validação, o deploy tenta voltar ao digest e manifesto da última release saudável, mantém o resultado do job como falha e preserva o schema aplicado. Isso exige arquivos de release preservados e migrations compatíveis com a versão anterior. Keycloak pode alterar seu banco durante upgrades e segue recuperação manual. O [runbook](operacao.md) descreve o rollback e a validação.
 

@@ -27,9 +27,13 @@ public sealed class VarejistasPerfisTests
     await using var app = builder.Build();
 
     app.MapGet("/{loja}", (string loja, string q) => q == "bloqueada" ? Results.StatusCode(403)
-      : Results.Content(q == "vazia" ? loja == "carrefour"
-        ? "<h2>oops, não encontramos resultados</h2>" : "<h2>Nenhum produto encontrado</h2>"
-        : Pagina(loja), "text/html; charset=utf-8"));
+      : Results.Content(q == "vazia" ? loja switch
+      {
+        "carrefour" => "<h2>oops, não encontramos resultados</h2>",
+        "madeiramadeira" => "<main><h2>Nenhum produto encontrado</h2></main>",
+        "nagem" => "<h2>Nenhum produto encontrado nesta busca.</h2>",
+        _ => "<h2>Nenhum produto encontrado</h2>"
+      } : Pagina(loja), "text/html; charset=utf-8"));
 
     await app.StartAsync();
 
@@ -39,11 +43,13 @@ public sealed class VarejistasPerfisTests
 
     services.AddOfertasDescoberta(new ConfigurationBuilder().Build());
 
+    string[] lojas = ["carrefour", "kalunga", "decathlon", "madeiramadeira", "nagem"];
+
     services.Configure<PlaywrightOptions>(options =>
     {
       options.Enabled = true;
 
-      foreach (var loja in new[] { "carrefour", "kalunga", "decathlon" })
+      foreach (var loja in lojas)
       {
         options.Lojas[loja].UrlBusca = endereco + "/" + loja + "?q={consulta}";
 
@@ -55,7 +61,7 @@ public sealed class VarejistasPerfisTests
 
     var consulta = provider.GetRequiredService<IConsultaLoja>();
 
-    foreach (var loja in new[] { "carrefour", "kalunga", "decathlon" })
+    foreach (var loja in lojas)
     {
       var resultado = await consulta.ConsultarAsync(loja, "produto teste");
 
@@ -67,9 +73,11 @@ public sealed class VarejistasPerfisTests
 
       Assert.Equal(1299.90m, preco);
 
-      Assert.Equal(2, resultado.Descartados.Count);
+      Assert.Equal(loja == "nagem" ? 1 : 2, resultado.Descartados.Count);
 
-      if (loja == "carrefour") Assert.Equal("R$ 1.299,90", item.Campos["precoPix"]);
+      if (loja is "carrefour" or "nagem") Assert.Equal("R$ 1.299,90", item.Campos["precoPix"]);
+
+      if (loja == "madeiramadeira") Assert.EndsWith("?seller=1", item.Url);
 
       Assert.Empty((await consulta.ConsultarAsync(loja, "vazia")).Itens);
 
@@ -99,6 +107,22 @@ public sealed class VarejistasPerfisTests
         <div data-testid='product-card'><a data-testid='product-link' href='/produto-teste/p'><h2>Produto Teste Completo</h2></a>
           <div class='product-card__content--price'><p>R$ 1.299,90 a vista</p><p class='line-through'>R$ 1.999,90</p></div>
           <p data-testid='product-card-installments'>10x de R$ 129,99</p></div>
+        """,
+
+      "madeiramadeira" => """
+        <a data-testid='general-container-product_card' href='/produto-teste.html?seller=1'>
+          <p data-testid='general-text-product_card_name'>Produto Teste Completo</p>
+          <span data-testid='general-text-product_card_price_from'>R$ 1.999,90</span>
+          <span data-testid='general-text-product_card_price_to'>R$ 1.299,90</span>
+          <p>10x de R$ 129,99</p></a>
+        """,
+
+      "nagem" => """
+        <a href='/produto/detalhes/1/produto' title='Produto Teste Completo'>
+          <div class='buscaProd_RetornoBusca'>
+            <span class='precoDE'>R$ 1.999,90</span><span class='precoPOR'>R$ 1.299,90 <b>no PIX</b></span>
+            <span class='precoPARC'>10x de R$ 129,99</span>
+          </div></a>
         """,
 
       _ => throw new ArgumentException("Perfil desconhecido.", nameof(loja))

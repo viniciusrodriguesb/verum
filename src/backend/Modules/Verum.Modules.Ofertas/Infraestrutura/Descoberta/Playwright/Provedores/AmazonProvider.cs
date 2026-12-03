@@ -20,7 +20,7 @@ internal static class AmazonProvider
 
     Bloqueio = "#captchacharacters, form[action*='validateCaptcha'], #challenge-container",
 
-    LinkProduto = "a:has(h2) >> nth=0",
+    LinkProduto = ":is(a:has(h2), h2 a)[href*='/dp/'] >> nth=0",
 
     CaminhoProdutoPadrao = @"/dp/[A-Z0-9]{10}(?=/|\?|$)",
 

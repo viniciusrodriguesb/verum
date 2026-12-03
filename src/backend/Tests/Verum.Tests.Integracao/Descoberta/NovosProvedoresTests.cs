@@ -34,10 +34,11 @@ public sealed class NovosProvedoresTests
           <span class='a-price'><span class='a-offscreen'>R$ 1.299,90</span></span>
         </div>
         <div data-component-type='s-search-result' data-asin='B012345680'>
-          <a href='/dp/B012345680'><h2>Monitor Gamer 32</h2></a>
+          <h2><a href='/dp/B012345680'>Monitor Gamer 32</a></h2>
           <span class='a-price'><span class='a-offscreen'>R$ 1.599,90</span></span>
         </div>
-        """ : Pagina(loja, q == "vazia"), "text/html; charset=utf-8"));
+        """ : Pagina(loja, q == "vazia").Replace("q=pagina2", q == "paginacao-falha" ? "q=bloqueada" : "q=pagina2",
+          StringComparison.Ordinal), "text/html; charset=utf-8"));
 
     await app.StartAsync();
 
@@ -82,7 +83,13 @@ public sealed class NovosProvedoresTests
 
       Assert.Equal(System.Net.HttpStatusCode.Forbidden, erro.StatusCode);
 
-      if (loja == "amazon") Assert.EndsWith("/dp/B012345678", resultado.Itens[0].Url);
+      Assert.EndsWith("/dp/B012345678", resultado.Itens[0].Url);
+
+      var parcial = await consulta.ConsultarAsync(loja, "paginacao-falha");
+
+      Assert.Single(parcial.Itens);
+
+      Assert.Equal("PAGINACAO_INTERROMPIDA", parcial.CodigoParcial);
     }
   }
 

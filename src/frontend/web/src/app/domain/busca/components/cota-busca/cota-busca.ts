@@ -33,7 +33,13 @@ export class CotaBuscaComponent {
       .subscribe(() => {
         const acesso = this.inicio.acesso();
 
-        if (acesso && Date.parse(acesso.reiniciaEm) <= Date.now()) this.inicio.consultarAcesso();
+        if (
+          acesso &&
+          (acesso.utilizado + acesso.restante < acesso.limite ||
+            Date.parse(acesso.reiniciaEm) <= Date.now())
+        ) {
+          this.inicio.consultarAcesso();
+        }
       });
   }
 }

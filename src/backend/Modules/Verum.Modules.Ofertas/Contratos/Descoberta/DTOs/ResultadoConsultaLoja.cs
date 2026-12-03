@@ -5,4 +5,5 @@ public sealed record ResultadoConsultaLoja(
   DateTimeOffset ConsultadaEm,
   IReadOnlyList<ItemConsultaLoja> Itens,
   IReadOnlyList<ItemLojaDescartado> Descartados,
-  bool LimiteAtingido);
+  bool LimiteAtingido,
+  string? CodigoParcial = null);

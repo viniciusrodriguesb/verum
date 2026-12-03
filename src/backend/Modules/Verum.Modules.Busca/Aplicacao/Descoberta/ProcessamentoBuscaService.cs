@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Verum.Modules.Acesso.Contratos;
 using Verum.Modules.Busca.Aplicacao.Descoberta.Configuracoes;
 using Verum.Modules.Busca.Contratos;
 using Verum.Modules.Busca.Contratos.Cache;
@@ -16,7 +18,7 @@ namespace Verum.Modules.Busca.Aplicacao.Descoberta;
 
 internal sealed class ProcessamentoBuscaService(
   BuscaDbContext db, ICatalogoDescobertaService catalogo, IOfertasDescobertaService ofertas,
-  ConsultaFontesService fontes, IOptions<BuscaOptions> options, IBuscaCache cache,
+  ConsultaFontesService fontes, IOptions<BuscaOptions> options, IBuscaCache cache, IAcessoBuscaService acesso,
   ILogger<ProcessamentoBuscaService> logger) : IProcessamentoBuscaService
 {
   public async Task ProcessarAsync(Guid buscaId, CancellationToken cancellationToken)
@@ -181,6 +183,9 @@ internal sealed class ProcessamentoBuscaService(
       busca.Finalizar(ranking.Count, parcial, diagnosticos.Count(x => x.Status == "Concluida"),
         diagnosticos.Count(x => x.Status == "Falhou"), expirada,
         !consultaEspecifica ? MotivoBuscaSemResultado.ConsultaInsuficiente : null);
+
+      if (ranking.Count == 0)
+        await acesso.LiberarReservaAsync(busca.Id, db.Database.GetDbConnection(), transacao.GetDbTransaction(), cancellationToken);
 
       await db.SaveChangesAsync(cancellationToken);
 

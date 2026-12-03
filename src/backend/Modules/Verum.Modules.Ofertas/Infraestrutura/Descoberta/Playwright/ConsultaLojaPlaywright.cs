@@ -13,6 +13,93 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
 {
   public bool Disponivel => options.Value.Enabled;
 
+  public async Task<VerificacaoAnuncio?> VerificarAnuncioAsync(string loja, string url, CancellationToken cancellationToken = default)
+  {
+    if (!Disponivel || !options.Value.Lojas.TryGetValue(loja, out var config)
+      || !MesmoAnuncio(url, config.UrlBusca.Replace("{consulta}", "", StringComparison.Ordinal), compararCaminho: false))
+      return null;
+
+    using var prazo = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+    prazo.CancelAfter(TimeSpan.FromSeconds(5));
+
+    try
+    {
+      return await navegador.ExecutarAsync<VerificacaoAnuncio?>(
+        (context, token) => LerAnuncioAsync(context, url, token), prazo.Token);
+    }
+    catch (Exception erro) when (!cancellationToken.IsCancellationRequested
+      && erro is OperationCanceledException or PlaywrightException or TimeoutException)
+    {
+      logger.LogDebug("Não foi possível verificar o anúncio da loja {Loja}: {TipoErro}.", loja, erro.GetType().Name);
+
+      return null;
+    }
+  }
+
+  private static async Task<VerificacaoAnuncio?> LerAnuncioAsync(IBrowserContext context, string url, CancellationToken token)
+  {
+    await context.RouteAsync("**/*", route => MesmoAnuncio(url, route.Request.Url, compararCaminho: false)
+      && route.Request.ResourceType == "document" ? route.ContinueAsync() : route.AbortAsync());
+
+    var page = await context.NewPageAsync();
+
+    var resposta = await page.GotoAsync(url, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+
+    if (resposta is null || !MesmoAnuncio(url, page.Url)) return null;
+
+    if (resposta.Status is 404 or 410) return new VerificacaoAnuncio(false);
+
+    if (!resposta.Ok) return null;
+
+    var dados = await page.EvaluateAsync<string?[]>("""
+      () => {
+        const meta = name => document.querySelector('meta[property="product:' + name + '"], meta[itemprop="' + name + '"]')?.content;
+        const ld = [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(script => {
+          try {
+            const data = JSON.parse(script.textContent);
+            return data?.['@graph'] ?? data ?? [];
+          } catch { return []; }
+        });
+        const products = ld.filter(x => x?.['@type'] === 'Product');
+        const offer = products.length === 1 && products[0].offers?.['@type'] === 'Offer' ? products[0].offers : null;
+        const availability = offer?.availability ?? meta('availability') ?? document.querySelector('#availability')?.textContent?.trim();
+        return [availability ?? null, offer?.itemCondition ?? meta('itemCondition') ?? null,
+          offer?.seller?.name ?? null, (offer?.priceCurrency ?? meta('price:currency')) === 'BRL'
+            ? String(offer?.price ?? meta('price:amount') ?? '') : null];
+      }
+      """);
+
+    token.ThrowIfCancellationRequested();
+
+    bool? disponivel = dados[0]?.Trim().ToLowerInvariant() switch
+    {
+      "http://schema.org/instock" or "https://schema.org/instock" or "em estoque" or "in stock" => true,
+      "http://schema.org/outofstock" or "https://schema.org/outofstock" or "indisponível" or "temporariamente fora de estoque" => false,
+      _ => null
+    };
+
+    var condicao = dados[1]?.Split('/').Last().ToLowerInvariant() switch
+    {
+      "newcondition" => "novo",
+      "usedcondition" => "usado",
+      "refurbishedcondition" => "recondicionado",
+      _ => null
+    };
+
+    var temPreco = NormalizacaoPreco.Tentar(dados[3], out var preco)
+      || decimal.TryParse(dados[3], System.Globalization.NumberStyles.AllowDecimalPoint,
+        System.Globalization.CultureInfo.InvariantCulture, out preco);
+
+    return new VerificacaoAnuncio(disponivel, condicao, dados[2], temPreco && preco > 0 ? preco : null);
+  }
+
+  private static bool MesmoAnuncio(string original, string destino, bool compararCaminho = true) =>
+    Uri.TryCreate(original, UriKind.Absolute, out var a) && Uri.TryCreate(destino, UriKind.Absolute, out var b)
+    && a.Scheme is "https" or "http" && a.Scheme == b.Scheme && a.IdnHost == b.IdnHost && a.Port == b.Port
+    && string.IsNullOrEmpty(a.UserInfo) && string.IsNullOrEmpty(b.UserInfo)
+    && (!compararCaminho || a.AbsolutePath.TrimEnd('/') == b.AbsolutePath.TrimEnd('/') && a.Query == b.Query);
+
   public Task<ResultadoConsultaLoja> ConsultarAsync(string loja, string consulta, CancellationToken cancellationToken = default)
   {
     if (string.IsNullOrWhiteSpace(consulta) || consulta.Length > 500)
@@ -63,9 +150,18 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
 
       if (!navegacaoPorClique && !paginas.Add(url.AbsoluteUri)) break;
 
-      await PrepararPaginaAsync(page, config, consulta, url, numero == 1, !navegacaoPorClique);
+      int quantidade;
 
-      var quantidade = await AguardarItensAsync(page, config, cancellationToken);
+      try
+      {
+        await PrepararPaginaAsync(page, config, consulta, url, numero == 1, !navegacaoPorClique);
+
+        quantidade = await AguardarItensAsync(page, config, cancellationToken);
+      }
+      catch (Exception erro) when (itens.Count > 0 && ErroDePaginacao(erro, cancellationToken))
+      {
+        return new(loja, DateTimeOffset.UtcNow, itens, descartados, limiteAtingido, "PAGINACAO_INTERROMPIDA");
+      }
 
       var cards = page.Locator(config.Itens);
 
@@ -73,25 +169,29 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
 
       if (quantidade == 0) break;
 
-      for (var indice = 0; indice < Math.Min(quantidade, config.MaxItens); indice++)
+      foreach (var lote in Enumerable.Range(0, Math.Min(quantidade, config.MaxItens)).Chunk(8))
       {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var item = await ExtrairItemAsync(cards.Nth(indice), page.Url, config);
+        var coletados = await Task.WhenAll(lote.Select(async indice =>
+          (Indice: indice, Item: await ExtrairItemAsync(cards.Nth(indice), page.Url, config))));
 
-        if (item is null)
+        foreach (var (indice, item) in coletados)
         {
-          descartados.Add(new(numero, indice, "CAMPOS_INVALIDOS"));
+          if (item is null)
+          {
+            descartados.Add(new(numero, indice, "CAMPOS_INVALIDOS"));
 
-          logger.LogWarning("Item descartado na loja {Loja}, página {Pagina}, índice {Indice}.", loja, numero, indice);
+            logger.LogDebug("Item descartado na loja {Loja}, página {Pagina}, índice {Indice}.", loja, numero, indice);
 
-          continue;
+            continue;
+          }
+
+          if (urls.Add(item.Url)) itens.Add(item);
+
+          if (itens.Count >= config.MaxItens)
+            return new(loja, DateTimeOffset.UtcNow, itens, descartados, true);
         }
-
-        if (urls.Add(item.Url)) itens.Add(item);
-
-        if (itens.Count >= config.MaxItens)
-          return new(loja, DateTimeOffset.UtcNow, itens, descartados, true);
       }
 
       if (config.ProximaPagina is null) break;
@@ -103,13 +203,23 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
       if (numero == config.MaxPaginas)
         return new(loja, DateTimeOffset.UtcNow, itens, descartados, true);
 
-      url = await PrepararProximaPaginaAsync(page, cards, proxima, config);
+      try
+      {
+        url = await PrepararProximaPaginaAsync(page, cards, proxima, config);
+      }
+      catch (Exception erro) when (itens.Count > 0 && ErroDePaginacao(erro, cancellationToken))
+      {
+        return new(loja, DateTimeOffset.UtcNow, itens, descartados, limiteAtingido, "PAGINACAO_INTERROMPIDA");
+      }
 
       navegacaoPorClique = config.PaginacaoPorClique;
     }
 
     return new(loja, DateTimeOffset.UtcNow, itens, descartados, limiteAtingido);
   }
+
+  private static bool ErroDePaginacao(Exception erro, CancellationToken cancellationToken) =>
+    !cancellationToken.IsCancellationRequested && erro is HttpRequestException or TimeoutException or PlaywrightException or InvalidOperationException;
 
   private async Task<Uri> PrepararProximaPaginaAsync(IPage page, ILocator cards, ILocator proxima, LojaPlaywrightOptions config)
   {
@@ -216,7 +326,7 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
         texto = correspondencia.Success ? correspondencia.Value.Trim() : null;
       }
 
-      campos[nome] = texto;
+      campos[nome] = nome == "imagem" ? ResolverLink(pagina, texto, config) : texto;
 
       if (campo.Obrigatorio && string.IsNullOrWhiteSpace(texto)) valido = false;
     }

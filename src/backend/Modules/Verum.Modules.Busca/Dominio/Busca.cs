@@ -148,10 +148,10 @@ internal sealed class Busca
 
     ResultadoParcial = parcial;
 
-    Status = expirada ? StatusBusca.Expirada : quantidade > 0 ? StatusBusca.Concluida
+    Status = quantidade > 0 ? StatusBusca.Concluida : expirada ? StatusBusca.Expirada
       : sucesso == 0 && motivo is null ? StatusBusca.Falhou : StatusBusca.ConcluidaSemResultado;
 
-    CodigoErro = Status == StatusBusca.Falhou ? "FONTES_INDISPONIVEIS" : expirada ? "PRAZO_ESGOTADO" : null;
+    CodigoErro = Status == StatusBusca.Falhou ? "FONTES_INDISPONIVEIS" : Status == StatusBusca.Expirada ? "PRAZO_ESGOTADO" : null;
 
     MotivoSemResultado = Status == StatusBusca.ConcluidaSemResultado ? motivo ?? MotivoBuscaSemResultado.ProdutoSemOfertas : null;
 

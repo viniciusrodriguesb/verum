@@ -104,7 +104,7 @@
           </div>
           <p class="legenda">
             {{ acesso()?.utilizado }} de {{ acesso()?.limite }} buscas usadas.
-            {{ acesso()?.restante === 0 ? 'Limite atingido.' : '' }} Reposição em
+            {{ acesso()?.utilizado === acesso()?.limite ? 'Limite atingido.' : '' }} Reposição em
             {{ acesso()?.reiniciaEm | date: 'dd/MM, HH:mm' }}
           </p>
         </section>
