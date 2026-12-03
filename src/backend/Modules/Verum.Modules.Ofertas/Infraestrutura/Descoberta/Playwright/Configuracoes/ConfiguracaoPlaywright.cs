@@ -14,6 +14,8 @@ internal static class ConfiguracaoPlaywright
       .Configure(options => options.Lojas[Provedores.CarrefourProvider.Nome] = Provedores.CarrefourProvider.CriarConfiguracao())
       .Configure(options => options.Lojas[Provedores.KalungaProvider.Nome] = Provedores.KalungaProvider.CriarConfiguracao())
       .Configure(options => options.Lojas[Provedores.DecathlonProvider.Nome] = Provedores.DecathlonProvider.CriarConfiguracao())
+      .Configure(options => options.Lojas[Provedores.MadeiraMadeiraProvider.Nome] = Provedores.MadeiraMadeiraProvider.CriarConfiguracao())
+      .Configure(options => options.Lojas[Provedores.NagemProvider.Nome] = Provedores.NagemProvider.CriarConfiguracao())
       .Bind(configuration.GetSection("Playwright"))
       .Validate(x => x.ConsultasSimultaneas is >= 1 and <= 16
         && x.TimeoutTotalSegundos is >= 1 and <= 300

@@ -26,6 +26,7 @@
 **/obj/
 **/TestResults/
 **/BenchmarkDotNet.Artifacts/
+*.trx
 *.nupkg
 *.snupkg
 
@@ -76,9 +77,11 @@ lerna-debug.log*
 !.vscode/launch.json
 !.vscode/extensions.json
 
-# Local editor files
+# Local reports, evidence and scratch files
 .tmp/
+/docs/evidencias-*/
 
+# Local editor files
 .history/
 *.swp
 *.swo

@@ -273,6 +273,10 @@ namespace Verum.Modules.Acesso.Infraestrutura.Persistencia.Migracoes
                         .HasColumnType("uuid")
                         .HasColumnName("REFERENCIA_ID");
 
+                    b.Property<DateTimeOffset?>("ReservaAte")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("RESERVA_ATE");
+
                     b.Property<Guid?>("VisitanteId")
                         .HasColumnType("uuid")
                         .HasColumnName("VISITANTE_ID");

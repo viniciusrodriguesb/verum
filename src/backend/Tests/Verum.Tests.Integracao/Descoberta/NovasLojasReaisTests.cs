@@ -18,12 +18,71 @@ public sealed class NovasLojasFactAttribute : FactAttribute
   public NovasLojasFactAttribute()
   {
     if (Environment.GetEnvironmentVariable("VERUM_TEST_NOVAS_LOJAS") != "1")
-      Skip = "Configure VERUM_TEST_NOVAS_LOJAS=1 para consultar KaBuM e Amazon reais.";
+      Skip = "Configure VERUM_TEST_NOVAS_LOJAS=1 para consultar as lojas reais.";
   }
 }
 
 public sealed class NovasLojasReaisTests(ITestOutputHelper output)
 {
+  [NovasLojasFact]
+  public async Task KindleDigitacaoECategoriasDasNovasLojasRetornamOfertasValidas()
+  {
+    var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+      ["Playwright:Enabled"] = "true",
+
+      ["Playwright:ConsultasSimultaneas"] = "1"
+    }).Build();
+
+    var services = new ServiceCollection().AddLogging();
+
+    services.AddOfertasDescoberta(configuration);
+
+    await using var provider = services.BuildServiceProvider();
+
+    await using var scope = provider.CreateAsyncScope();
+
+    var lojas = scope.ServiceProvider.GetRequiredService<IConsultaLoja>();
+
+    foreach (var (loja, consulta) in new[]
+    {
+      ("amazon", "kindle"), ("amazon", "kindle paperwhite"), ("amazon", "kinlde"),
+      ("madeiramadeira", "cadeira de escritório"), ("madeiramadeira", "escrivaninha"),
+      ("nagem", "ssd"), ("nagem", "cafeteira"), ("nagem", "notebook")
+    })
+    {
+      var relogio = System.Diagnostics.Stopwatch.StartNew();
+
+      var resultado = await lojas.ConsultarAsync(loja, consulta);
+
+      var ofertas = resultado.Itens.Select(x => NormalizacaoOferta.DaLoja(x, loja, consulta, resultado.ConsultadaEm))
+        .OfType<OfertaDescoberta>().ToArray();
+
+      var ranking = RankingOfertas.Classificar(ofertas.Select(x => new OfertaConsultada(
+        Guid.NewGuid(), Guid.NewGuid(), x.Nome, x.Url, x.Preco, x.CondicaoPreco, x.ImagemUrl, x.Fonte,
+        50m, x.ObservadaEm, x.ObservadaEm.AddMinutes(15))), 12, consulta);
+
+      output.WriteLine($"{loja} | {consulta} | {ofertas.Length} válidas, {ranking.Count} selecionadas em {relogio.Elapsed.TotalSeconds:N1} s | {ranking.FirstOrDefault()?.Nome}");
+
+      Assert.InRange(ranking.Count, 1, 12);
+    }
+
+    var vazio = await lojas.ConsultarAsync("madeiramadeira", "verumproduto inexistente928477");
+
+    Assert.Empty(vazio.Itens);
+
+    var fontes = new ConsultaFontesService(lojas, new FluxoFontesTests.IaFake { Disponivel = false },
+      Options.Create(new BuscaOptions()), NullLogger<ConsultaFontesService>.Instance);
+
+    var tempoTotal = System.Diagnostics.Stopwatch.StartNew();
+
+    var coleta = await fontes.ConsultarAsync("kindle", 0, CancellationToken.None);
+
+    Assert.Contains(coleta.Ofertas, x => x.Fonte == "amazon");
+
+    output.WriteLine($"Kindle com todas as lojas | {coleta.Ofertas.Count} ofertas válidas em {tempoTotal.Elapsed.TotalSeconds:N1} s");
+  }
+
   [NovasLojasFact]
   public async Task TresProdutosReaisCorrespondemESelecionamAteDozeOfertas()
   {

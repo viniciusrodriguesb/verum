@@ -117,14 +117,14 @@
   @if (erro()) {
     <p role="alert" class="mx-auto max-w-7xl px-5 py-4 text-sm text-red-700">{{ erro() }}</p>
   }
-  @if (resultado()?.parcial) {
+  @if (resultado()?.parcial && resultado()?.ofertas?.length) {
     <p role="status" class="mx-auto max-w-7xl px-5 py-3 text-sm text-amber-800">
       Resultado parcial: algumas ofertas ou fontes não puderam ser aproveitadas nesta busca.
     </p>
   }
   @if (resultado()?.status === 'Expirada') {
     <p role="status" class="mx-auto max-w-7xl px-5 py-3 text-sm text-amber-800">
-      O prazo terminou. As ofertas encontradas foram preservadas.
+      O prazo terminou. Se a busca terminou sem ofertas, ela fica fora do seu limite diário.
     </p>
   }
   @if (quantidadeOfertasVencidas() > 0) {

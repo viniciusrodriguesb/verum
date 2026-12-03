@@ -26,6 +26,30 @@ public sealed class PlaywrightFactAttribute : FactAttribute
 public sealed class ConsultaLojaPlaywrightTests
 {
   [PlaywrightFact]
+  public async Task VerificacaoDistingueAnuncioRemovidoBloqueioEOfertaComDados()
+  {
+    await using var site = await SiteLocal.CriarAsync();
+
+    await using var provider = Provider(site.Url);
+
+    var loja = provider.GetRequiredService<IConsultaLoja>();
+
+    Assert.False((await loja.VerificarAnuncioAsync("teste", site.Url + "/anuncio/removido"))!.Disponivel);
+
+    Assert.Null(await loja.VerificarAnuncioAsync("teste", site.Url + "/anuncio/bloqueado"));
+
+    var anuncio = await loja.VerificarAnuncioAsync("teste", site.Url + "/anuncio/ativo");
+
+    Assert.True(anuncio!.Disponivel);
+
+    Assert.Equal("novo", anuncio.Condicao);
+
+    Assert.Equal("Loja Exemplo", anuncio.Vendedor);
+
+    Assert.Equal(1299.9m, anuncio.PrecoTotal);
+  }
+
+  [PlaywrightFact]
   public async Task NavegadorRespeitaConcorrenciaEReabreAposDesconexao()
   {
     await using var provider = Provider("http://127.0.0.1");
@@ -269,6 +293,19 @@ public sealed class ConsultaLojaPlaywrightTests
       app.MapGet("/form", () => Results.Content("<form action='/busca'><input id='consulta' name='q'><button>Buscar</button></form>", "text/html"));
 
       app.MapGet("/vazio", () => Results.Content("<div id='vazio'>Sem resultados</div>", "text/html"));
+
+      app.MapGet("/anuncio/{estado}", (string estado) => estado switch
+      {
+        "removido" => Results.NotFound(),
+        "bloqueado" => Results.StatusCode(403),
+        _ => Results.Content("""
+          <script type="application/ld+json">
+          {"@type":"Product","offers":{"@type":"Offer","availability":"https://schema.org/InStock",
+           "itemCondition":"https://schema.org/NewCondition","seller":{"name":"Loja Exemplo"},
+           "priceCurrency":"BRL","price":1299.9}}
+          </script>
+          """, "text/html")
+      });
 
       app.MapGet("/amazon-vazio", (HttpContext context) =>
       {

@@ -6,6 +6,28 @@ namespace Verum.Tests.Integracao;
 public sealed class IdentidadeProdutosVariadosTests
 {
   [Theory]
+  [InlineData("macbook air m2", "Mouse Bluetooth para MacBook Air M2", false)]
+  [InlineData("notebook dell inspiron 15", "Teclado Notebook para Dell Inspiron 15", false)]
+  [InlineData("motorola moto g54", "Tela LCD para Motorola Moto G54", false)]
+  [InlineData("motorola moto g54", "Tela 6.5 LCD Ampero Compatível Com Motorola Moto G54", false)]
+  [InlineData("motorola moto g54", "Película de vidro para Motorola Moto G54", false)]
+  [InlineData("controle dualsense", "Analógico DualSense para Controle PS5", false)]
+  [InlineData("controle dualsense", "Controle Sem Fio Sony DualSense, PlayStation 5", true)]
+  [InlineData("tv", "Antena digital para TV", false)]
+  [InlineData("açaí", "Cremeira Pote para Açaí", false)]
+  [InlineData("açaí", "Tinta Acrílica Rosa Açaí", false)]
+  [InlineData("açaí", "Caixa Térmica 12 Litros Açai Belfix Bel Fix", false)]
+  [InlineData("LEGO Classic 10698", "Make Amazing LEGO Animals with Classic Bricks 10698: Step-by-step instructions", false)]
+  [InlineData("kit 2 shampoos l'oréal", "Shampoo e Condicionador L'Oréal Kit 2 Shampoos", false)]
+  [InlineData("kit 2 shampoos l'oréal", "Kit 2 Shampoos L'Oréal Elseve 400ml", true)]
+  [InlineData("cafeteira arno 220v", "Cafeteira Arno 220 V", true)]
+  [InlineData("cafeteira arno 220v", "Cafeteira Arno 110 V", false)]
+  [InlineData("smart tv 50 4k", "TV 50'' UHD Samsung", true)]
+  [InlineData("furadeira bosch", "Furadeira Bosch recondicionada 220V", false)]
+  public void FiltraCompatibilidadeEComparaVariantes(string consulta, string titulo, bool valida) =>
+    Assert.Equal(valida, NormalizacaoOferta.Relevancia(consulta, titulo) > 30);
+
+  [Theory]
   [InlineData("air fryer mondial", "2 Botões Vermelho Air Fryer Mondial AFN-40 Timer Temperatura", false)]
   [InlineData("aspirador electrolux", "Kit 3 Sacos de aspirador de pó Electrolux CSE10", false)]
   [InlineData("aspirador electrolux", "Rodinha Frontal Original Electrolux Aspirador Erg23", false)]
@@ -34,6 +56,32 @@ public sealed class IdentidadeProdutosVariadosTests
   [InlineData("anel vedação panela pressão tramontina", "Anel de Vedação para Panela de Pressão Tramontina", true)]
   [InlineData("mandril furadeira bosch", "Bosch Mandril para Furadeira", true)]
   [InlineData("botão air fryer mondial", "Botão para Air Fryer Mondial", true)]
+  [InlineData("kindle", "Amazon Kindle Paperwhite 16 GB, cor Grafite", true)]
+  [InlineData("kinlde", "Amazon Kindle 16 GB, cor Grafite", true)]
+  [InlineData("kindle", "Leitor Digital Kindle Paperwhite", true)]
+  [InlineData("kindle scribe", "Amazon Kindle Scribe 16GB — Escreva em cadernos, documentos e livros", true)]
+  [InlineData("kindle", "Capa magnética para Kindle Paperwhite 16 GB", false)]
+  [InlineData("kindle", "Kindle Unlimited assinatura", false)]
+  [InlineData("kindle", "O Homem Mais Rico da Babilônia – edição Kindle", false)]
+  [InlineData("kindle paperwhite", "Amazon Kindle Paperwhite 16GB User Handbook: A Simple Guide To Setup", false)]
+  [InlineData("guia kindle paperwhite", "Guia do Kindle Paperwhite 16 GB", true)]
+  [InlineData("kindle paperwhite 32gb", "Amazon Kindle Paperwhite 16 GB", false)]
+  [InlineData("capa kindle", "Capa magnética para Kindle Paperwhite 16 GB", true)]
+  [InlineData("iphone", "Apple iPhone 17 Pro 256 GB", true)]
+  [InlineData("iphone 17", "Apple iPhone 17 Pro 256 GB", false)]
+  [InlineData("ssd", "Notebook Dell com SSD 512 GB", false)]
+  [InlineData("ssd", "SSD Kingston 512 GB para notebook", true)]
+  [InlineData("notebook", "Módulo de Memória Adata para Notebook DDR4", false)]
+  [InlineData("notebook", "Notebook Lenovo com SSD 256 GB", true)]
   public void PecasNaoSubstituemProdutoPrincipalMasContinuamPesquisaveis(string consulta, string titulo, bool elegivel) =>
     Assert.Equal(elegivel, NormalizacaoOferta.Relevancia(consulta, titulo) > 30);
+
+  [Theory]
+  [InlineData("Kindle", true)]
+  [InlineData("notebook", true)]
+  [InlineData("iPhone17", true)]
+  [InlineData("4k", false)]
+  [InlineData("de uma", false)]
+  public void AceitaConsultaDeUmaPalavraQuandoOProdutoEhIdentificavel(string consulta, bool especifica) =>
+    Assert.Equal(especifica, NormalizacaoOferta.ConsultaEspecifica(consulta));
 }

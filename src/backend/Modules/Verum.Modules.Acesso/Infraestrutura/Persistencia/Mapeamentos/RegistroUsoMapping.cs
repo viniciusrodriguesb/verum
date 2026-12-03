@@ -65,6 +65,10 @@ internal sealed class RegistroUsoMapping : IEntityTypeConfiguration<Entidade>
            .HasColumnType("timestamp with time zone")
            .IsRequired();
 
+    builder.Property(x => x.ReservaAte)
+           .HasColumnName("RESERVA_ATE")
+           .HasColumnType("timestamp with time zone");
+
     builder.HasIndex(x => new { x.RecursoCodigo, x.ReferenciaId })
            .IsUnique()
            .HasFilter("\"REFERENCIA_ID\" IS NOT NULL");

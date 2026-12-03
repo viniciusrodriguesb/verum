@@ -45,13 +45,28 @@ internal sealed class OfertasDescobertaService(OfertasDbContext db) : IOfertasDe
 
     var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(item.Url)));
 
+    var disponibilidade = item.Disponivel switch
+    {
+      true => DisponibilidadeOferta.Disponivel,
+      false => DisponibilidadeOferta.Indisponivel,
+      null => DisponibilidadeOferta.Desconhecida
+    };
+
+    var condicaoProduto = item.Condicao switch
+    {
+      "novo" => CondicaoProduto.Novo,
+      "usado" => CondicaoProduto.Usado,
+      "recondicionado" => CondicaoProduto.Recondicionado,
+      _ => CondicaoProduto.Desconhecida
+    };
+
     var oferta = await db.Ofertas.Include(x => x.Fonte).Include(x => x.Loja)
       .SingleOrDefaultAsync(x => x.LojaId == loja.Id && x.UrlHash == hash, cancellationToken);
 
     if (oferta is null)
     {
       oferta = new Oferta(varianteId, loja.Id, fonte.Id, item.Nome, item.Url, item.Preco,
-        DisponibilidadeOferta.Desconhecida, CondicaoProduto.Desconhecida, item.ObservadaEm, item.ObservadaEm.AddMinutes(15),
+        disponibilidade, condicaoProduto, item.ObservadaEm, item.ObservadaEm.AddMinutes(15),
         precoPix: item.CondicaoPreco.Contains("PIX", StringComparison.OrdinalIgnoreCase) ? item.Preco : null,
         condicaoPreco: item.CondicaoPreco, imagemUrl: item.ImagemUrl);
 
@@ -59,7 +74,8 @@ internal sealed class OfertasDescobertaService(OfertasDbContext db) : IOfertasDe
     }
     else
     {
-      oferta.AtualizarObservacao(item.Nome, fonte.Id, item.Preco, item.CondicaoPreco, item.ImagemUrl, item.ObservadaEm);
+      oferta.AtualizarObservacao(item.Nome, fonte.Id, item.Preco, item.CondicaoPreco, item.ImagemUrl, item.ObservadaEm,
+        disponibilidade, condicaoProduto);
     }
 
     var hashObservacao = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(item))));
@@ -67,7 +83,7 @@ internal sealed class OfertasDescobertaService(OfertasDbContext db) : IOfertasDe
     if (!await db.Observacoes.AnyAsync(x => x.OfertaId == oferta.Id && x.HashConteudo == hashObservacao, cancellationToken))
       db.Observacoes.Add(new OfertaObservacao(oferta.Id, fonte.Id, item.Preco, oferta.Disponibilidade,
         item.ObservadaEm, hashObservacao, precoPix: oferta.PrecoPix, condicaoPreco: item.CondicaoPreco,
-        evidencia: JsonSerializer.Serialize(new { texto = item.Evidencia, origem = item.Url })));
+        evidencia: JsonSerializer.Serialize(new { texto = item.Evidencia, origem = item.Url, vendedor = item.Vendedor })));
 
     await db.SaveChangesAsync(cancellationToken);
 

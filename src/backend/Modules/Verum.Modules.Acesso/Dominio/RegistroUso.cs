@@ -19,6 +19,7 @@ internal sealed class RegistroUso
   public string? Dados { get; private set; }
 
   public DateTimeOffset OcorridoEm { get; private set; }
+  public DateTimeOffset? ReservaAte { get; private set; }
 
   private RegistroUso() { }
 
@@ -29,7 +30,8 @@ internal sealed class RegistroUso
     Guid? contaId = null,
     Guid? visitanteId = null,
     Guid? referenciaId = null,
-    string? dados = null)
+    string? dados = null,
+    DateTimeOffset? reservaAte = null)
   {
     Id = ValidarId(0);
 
@@ -47,7 +49,16 @@ internal sealed class RegistroUso
 
     OcorridoEm = ValidarOcorridoEm(ocorridoEm);
 
+    ReservaAte = reservaAte is null ? null : Validacao.Data(reservaAte.Value, nameof(ReservaAte));
+
     if (!(ContaId.HasValue != VisitanteId.HasValue)) throw ErroAplicacaoException.Validacao("Informe somente ContaId ou VisitanteId.");
+  }
+
+  public void Confirmar(DateTimeOffset ocorridoEm)
+  {
+    OcorridoEm = ValidarOcorridoEm(ocorridoEm);
+
+    ReservaAte = null;
   }
 
   private static long ValidarId(long valor) =>
