@@ -13,9 +13,10 @@ prepare_network() {
   if ! docker network inspect "$name" >/dev/null 2>&1; then
     docker network create "${options[@]}" "$name" >/dev/null
   fi
-  actual="$(docker network inspect "$name" --format '{{.Driver}} {{.Internal}} {{(index .IPAM.Config 0).Subnet}} {{(index .IPAM.Config 0).IPRange}}')"
-  if [[ "$actual" != "bridge false $subnet $ip_range" ]]; then
-    printf 'A rede %s tem configuração diferente da esperada. Revise o endereço confiável do proxy e as redes existentes.\n' "$name" >&2
+  # A serialização JSON representa um prefixo não configurado como string vazia no Docker 29.
+  actual="$(docker network inspect "$name" --format '{{.Driver}} {{.Internal}} {{(index .IPAM.Config 0).Subnet}} {{json (index .IPAM.Config 0).IPRange}}')"
+  if [[ "$actual" != "bridge false $subnet \"$ip_range\"" ]]; then
+    printf 'Rede %s: esperado bridge false %s "%s"; encontrado %s.\n' "$name" "$subnet" "$ip_range" "$actual" >&2
     exit 1
   fi
 }

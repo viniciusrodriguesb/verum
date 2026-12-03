@@ -2,10 +2,10 @@ name: Keycloak CI
 on:
   pull_request:
     branches: [main]
-    paths: ["src/keycloak/**", "deploy/keycloak/**", ".github/workflows/keycloak-ci.yml", ".github/workflows/container-image.yml", ".dockerignore"]
+    paths: ["src/keycloak/**", "deploy/keycloak/**", "deploy/scripts/package-release.sh", ".github/workflows/keycloak-ci.yml", ".github/workflows/container-image.yml", ".dockerignore"]
   push:
     branches: [main]
-    paths: ["src/keycloak/**", "deploy/keycloak/**", ".github/workflows/keycloak-ci.yml", ".github/workflows/container-image.yml", ".dockerignore"]
+    paths: ["src/keycloak/**", "deploy/keycloak/**", "deploy/scripts/package-release.sh", ".github/workflows/keycloak-ci.yml", ".github/workflows/container-image.yml", ".dockerignore"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,3 +19,4 @@ jobs:
       service: keycloak
       dockerfile: src/keycloak/Dockerfile
       publish: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      publish_release: true

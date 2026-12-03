@@ -1,2 +1,4 @@
 # Scripts executados nos containers e na VPS Linux.
 *.sh text eol=lf
+deploy/systemd/*.service text eol=lf
+deploy/systemd/*.timer text eol=lf

@@ -4,14 +4,14 @@ O destino inicial é uma VPS Linux x86_64 com Docker Engine e Compose. O [runboo
 
 ## Unidades de implantação
 
-| Unidade       | Imagem GHCR       | Build                              | Deploy no Actions                                      |
+| Unidade       | Imagem GHCR       | Build                              | Deploy                                                |
 | ------------- | ----------------- | ---------------------------------- | ------------------------------------------------------ |
-| Frontend      | web               | Frontend CI, após testes/auditoria | Deploy Frontend                                        |
-| API           | api               | Backend CI                         | Deploy API                                             |
-| Descoberta    | worker-descoberta | Backend CI                         | Deploy Worker Descoberta                               |
-| Radar         | worker-radar      | Backend CI                         | Deploy Worker Radar                                    |
-| Keycloak      | keycloak          | Keycloak CI                        | Deploy Keycloak                                        |
-| Migrations EF | migrations        | Backend CI                         | Deploy Migrations ou etapa anterior ao serviço backend |
+| Frontend      | web               | Frontend CI, após testes/auditoria | Integração Git do Cloudflare Pages ou Deploy Frontend  |
+| API           | api               | Backend CI                         | Automático por coleta ou Deploy API                    |
+| Descoberta    | worker-descoberta | Backend CI                         | Automático por coleta ou Deploy Worker Descoberta      |
+| Radar         | worker-radar      | Backend CI                         | Automático por coleta ou Deploy Worker Radar           |
+| Keycloak      | keycloak          | Keycloak CI                        | Automático por coleta ou Deploy Keycloak               |
+| Migrations EF | migrations        | Backend CI                         | Antes do serviço backend ou Deploy Migrations         |
 
 Cada aplicação possui manifesto próprio. Uma implantação usa compose up --no-deps somente no serviço escolhido; não derruba os demais projetos. Não há container_name fixo, imagem latest da aplicação, segredos no build ou migrations na inicialização das réplicas. Bibliotecas internas .NET continuam distribuídas com os executáveis, sem deploy individual.
 
@@ -21,9 +21,54 @@ Mudanças comuns do backend validam a solução e geram imagens separadas dos tr
 
 PRs validam código e construção das imagens, sem publicar ou acessar a VPS. Em main, depois dos testes, o CI publica no GitHub Container Registry usando GITHUB_TOKEN. O GHCR não exige criar um registry separado: os pacotes aparecem no GitHub. O primeiro build cria cada pacote. Permita que o repositório escreva seus próprios packages; pacotes existentes precisam conceder acesso a este repositório.
 
-A referência fica no resumo do job e em ghcr.io/OWNER/REPOSITORY/SERVICE:sha-COMMIT. Para implantar, use o digest sha256 indicado no resumo, não a tag. O deploy é manual em Actions, separado por aplicação e protegido pelo GitHub Environment. Isso permite publicar imagens sem promover automaticamente mudanças de banco ou de identidade.
+A referência fica no resumo do job e em ghcr.io/OWNER/REPOSITORY/SERVICE:sha-COMMIT. As releases de produção usam o digest SHA-256 da imagem. Os deploys manuais em Actions continuam disponíveis por aplicação, com proteção do GitHub Environment.
 
-Configure o Environment production e, se disponível no seu plano GitHub, proteção da branch main e revisores para produção. O deploy rejeita execução fora de main. No Environment, configure:
+### Deploy automático sem SSH
+
+O Pages publica o frontend integrado à branch `main`. Ative as verificações obrigatórias no GitHub antes de permitir merge para que a integração Git do Pages receba código validado. Para API, Descoberta, Radar e Keycloak, os workflows da `main` publicam artefatos de produção com as referências imutáveis e os manifestos do mesmo commit. PRs executam as verificações no GitHub. Qualquer ambiente de preview no Pages deve usar configuração própria.
+
+A VPS consulta os artefatos em conexões HTTPS de saída. Nenhum runner do GitHub executa código de PR na VPS. O serviço reconhece somente os workflows Backend CI e Keycloak CI do repositório configurado, com origem na `main`. Ele verifica o hash do artefato e usa o executor de deploy com as travas existentes. Uma migration bem-sucedida fica registrada pelo digest e não é reaplicada pelo próximo consumidor da mesma release. Uma falha de imagem de uma aplicação não impede a publicação de outra que tenha sido construída com sucesso. As imagens automáticas devem estar disponíveis para pull público no GHCR.
+
+#### Habilitar na VPS
+
+1. Proteja a branch `main` e confira o acesso de escrita aos workflows e pacotes. Crie um token do GitHub de escopo restrito ao repositório Verum, com **Actions: Read-only**, e guarde-o como credencial de root em `/etc/verum/github-actions.token` com modo `600`. A credencial tem prazo de expiração e precisa de renovação. Os arquivos de configuração dos serviços devem existir em `/opt/verum/config`.
+
+   ```bash
+   sudo install -d -m 0700 /etc/verum
+   sudo bash -c '
+     set -e
+     umask 077
+     read -rsp "Token GitHub (Actions: Read-only): " token
+     printf "\n"
+     test -n "$token"
+     printf "%s\n" "$token" > /etc/verum/github-actions.token
+   '
+   ```
+
+2. Com o conteúdo aprovado da `main` disponível na VPS, abra o terminal na raiz desse checkout ou pacote e instale a automação uma única vez. A lista de exemplo ativa API, Descoberta e Keycloak. Inclua `worker-radar` em `VERUM_DEPLOY_SERVICES` somente após preparar o runtime desse worker.
+
+   ```bash
+   sudo install -d -m 0750 /opt/verum/automation
+   sudo install -m 0644 deploy/scripts/pull-releases.py /opt/verum/automation/pull-releases.py
+   sudo install -m 0600 deploy/config/pull-releases.env.example /opt/verum/config/pull-releases.env
+   sudo install -m 0644 deploy/systemd/verum-pull-releases.{service,timer} /etc/systemd/system/
+   sudo systemd-analyze verify /etc/systemd/system/verum-pull-releases.{service,timer}
+   sudo systemctl daemon-reload
+   sudo systemctl start verum-pull-releases.service
+   sudo journalctl -u verum-pull-releases.service -n 50 --no-pager
+   sudo systemctl enable --now verum-pull-releases.timer
+   sudo systemctl list-timers verum-pull-releases.timer
+   ```
+
+3. Confira o primeiro deploy pelos logs da unidade e pelos checks do serviço e do frontend. A primeira execução pode aplicar o artefato elegível mais recente já publicado. Depois, o timer consulta novas releases a cada dois minutos, contados a partir do fim da execução anterior.
+
+O GitHub mostra o build e a publicação. O resultado da aplicação fica no journal da VPS e em `/opt/verum/state/pull-releases.json`. Uma falha de rollout fica registrada por artefato. Após corrigir o motivo, reexecute o job de imagem na `main` ou publique outra release. Para suspender novas coletas, execute `sudo systemctl disable --now verum-pull-releases.timer`. Confira a unidade de serviço antes de um rollback manual para aguardar qualquer deploy em andamento.
+
+O timer atualiza os containers selecionados. Alterações no próprio coletor ou em sua unidade systemd exigem atualizar os arquivos instalados e validar a unidade. Os bancos, o proxy, as redes e os arquivos de configuração do host têm operação própria. Upgrades do Keycloak podem alterar seu banco e seguem o procedimento de recuperação do runbook.
+
+### Deploy manual por SSH
+
+Para manter o caminho manual por GitHub Actions, configure o Environment production e, se disponível no seu plano GitHub, revisores para produção. O deploy rejeita execução fora de main. No Environment, configure:
 
 | Secret          | Valor                                                                            |
 | --------------- | -------------------------------------------------------------------------------- |

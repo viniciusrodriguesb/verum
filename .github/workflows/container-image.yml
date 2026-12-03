@@ -14,6 +14,12 @@ on:
       publish:
         type: boolean
         default: false
+      publish_release:
+        type: boolean
+        default: false
+      migrations_digest:
+        type: string
+        default: ""
     outputs:
       digest:
         value: ${{ jobs.image.outputs.digest }}
@@ -68,3 +74,19 @@ jobs:
           IMAGE: ${{ steps.name.outputs.image }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: echo "$IMAGE@$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preparar release de produção
+        if: inputs.publish_release && inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          SERVICE: ${{ inputs.service }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          MIGRATIONS_DIGEST: ${{ inputs.migrations_digest }}
+        run: |
+          bash deploy/scripts/validate.sh
+          bash deploy/scripts/package-release.sh "$RUNNER_TEMP/verum-release" "$SERVICE" "$DIGEST" "$MIGRATIONS_DIGEST"
+      - uses: actions/upload-artifact@v4
+        if: inputs.publish_release && inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          name: verum-production-${{ inputs.service }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verum-release/
+          if-no-files-found: error
+          retention-days: 30

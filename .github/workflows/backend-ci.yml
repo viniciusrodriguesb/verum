@@ -2,10 +2,10 @@ name: Backend CI
 on:
   pull_request:
     branches: [main]
-    paths: ["src/backend/**", "deploy/scripts/migrate.sh", ".github/workflows/backend-ci.yml", ".github/workflows/container-image.yml", ".dockerignore", ".editorconfig"]
+    paths: ["src/backend/**", "deploy/api/**", "deploy/worker-*/**", "deploy/migrations/**", "deploy/scripts/migrate.sh", "deploy/scripts/package-release.sh", ".github/workflows/backend-ci.yml", ".github/workflows/container-image.yml", ".dockerignore", ".editorconfig"]
   push:
     branches: [main]
-    paths: ["src/backend/**", "deploy/scripts/migrate.sh", ".github/workflows/backend-ci.yml", ".github/workflows/container-image.yml", ".dockerignore", ".editorconfig"]
+    paths: ["src/backend/**", "deploy/api/**", "deploy/worker-*/**", "deploy/migrations/**", "deploy/scripts/migrate.sh", "deploy/scripts/package-release.sh", ".github/workflows/backend-ci.yml", ".github/workflows/container-image.yml", ".dockerignore", ".editorconfig"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -67,12 +67,24 @@ jobs:
           path: src/backend/TestResults
           retention-days: 7
 
-  images:
+  migrations:
     needs: test
+    uses: ./.github/workflows/container-image.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: migrations
+      dockerfile: src/backend/Dockerfile
+      target: migrations
+      publish: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+  images:
+    needs: migrations
     strategy:
       fail-fast: false
       matrix:
-        service: [api, worker-descoberta, worker-radar, migrations]
+        service: [api, worker-descoberta, worker-radar]
     uses: ./.github/workflows/container-image.yml
     permissions:
       contents: read
@@ -82,3 +94,5 @@ jobs:
       dockerfile: src/backend/Dockerfile
       target: ${{ matrix.service }}
       publish: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      publish_release: true
+      migrations_digest: ${{ needs.migrations.outputs.digest }}
