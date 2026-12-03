@@ -21,7 +21,9 @@ flock -x 8
 export DOCKER_CONFIG
 DOCKER_CONFIG="$(mktemp -d)"
 trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
-docker login ghcr.io --username "$registry_user" --password-stdin
+if [[ "$registry_user" != "-" ]]; then
+  docker login ghcr.io --username "$registry_user" --password-stdin
+fi
 
 compose() {
   local selected="$1"

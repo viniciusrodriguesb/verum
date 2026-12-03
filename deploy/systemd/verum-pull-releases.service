@@ -1,0 +1,20 @@
+[Unit]
+Description=Aplicar releases de produção do Verum
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+ConditionPathExists=/opt/verum/config/pull-releases.env
+ConditionPathExists=/etc/verum/github-actions.token
+
+[Service]
+Type=oneshot
+EnvironmentFile=/opt/verum/config/pull-releases.env
+LoadCredential=github-token:/etc/verum/github-actions.token
+ExecStart=/usr/bin/python3 /opt/verum/automation/pull-releases.py
+TimeoutStartSec=30min
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths=/opt/verum/locks /opt/verum/releases /opt/verum/state

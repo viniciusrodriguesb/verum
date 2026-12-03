@@ -18,5 +18,6 @@ jobs:
       - run: bash deploy/scripts/validate.sh
       - run: bash deploy/tests/deploy-service.test.sh
       - run: bash deploy/tests/backup.test.sh
+      - run: python3 deploy/tests/pull-releases.test.py
       - name: Analisar scripts de implantação
         run: shellcheck deploy/scripts/*.sh deploy/tests/*.sh
