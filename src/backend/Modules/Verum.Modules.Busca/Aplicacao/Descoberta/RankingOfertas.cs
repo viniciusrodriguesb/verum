@@ -6,7 +6,7 @@ namespace Verum.Modules.Busca.Aplicacao.Descoberta;
 
 internal static class RankingOfertas
 {
-  public const string Versao = "ranking-v1.4";
+  public const string Versao = "ranking-v1.6";
 
   public static IReadOnlyList<OfertaResultado> Classificar(IEnumerable<OfertaConsultada> candidatas, int limite, string consulta)
   {
@@ -18,7 +18,8 @@ internal static class RankingOfertas
                             .ToArray();
 
     return validas.Select(x => Avaliar(x, validas, agora))
-      .OrderByDescending(x => x.Pontuacao).ThenByDescending(x => x.PontuacaoConfianca)
+      .OrderBy(x => NormalizacaoOferta.Correspondencia(consulta, x.Nome))
+      .ThenByDescending(x => x.Pontuacao).ThenByDescending(x => x.PontuacaoConfianca)
       .ThenBy(x => x.Preco).ThenByDescending(x => x.ObservadaEm).ThenBy(x => x.Url, StringComparer.Ordinal).Take(limite)
       .Select((x, i) => x with { Posicao = i + 1 }).ToArray();
   }

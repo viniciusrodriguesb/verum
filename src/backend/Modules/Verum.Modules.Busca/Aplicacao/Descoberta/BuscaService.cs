@@ -19,6 +19,8 @@ namespace Verum.Modules.Busca.Aplicacao.Descoberta;
 internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> options, IBuscaCache cache,
   IAcessoBuscaService acesso, ISendEndpointProvider? sender = null) : IBuscaService
 {
+  private static readonly TimeSpan JanelaEntrega = TimeSpan.FromMinutes(1);
+
   public async Task<BuscaAceita> SolicitarAsync(AtorBusca ator, SolicitarBusca pedido, CancellationToken cancellationToken)
   {
     if (sender is null)
@@ -49,7 +51,8 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
     var busca = new BuscaEntidade(chave, consulta, DateTimeOffset.UtcNow.AddSeconds(options.Value.PrazoSegundos),
       contaId: ator.ContaId, visitanteId: ator.VisitanteId);
 
-    await acesso.RegistrarAsync(ator, busca.Id, db.Database.GetDbConnection(), transacao.GetDbTransaction(), cancellationToken);
+    await acesso.ReservarAsync(ator, busca.Id, busca.ExpiraEm.Add(JanelaEntrega), db.Database.GetDbConnection(),
+      transacao.GetDbTransaction(), cancellationToken);
 
     db.Buscas.Add(busca);
 
@@ -88,12 +91,18 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
                         .SingleOrDefaultAsync(x => x.Id == buscaId && x.ContaId == ator.ContaId && x.VisitanteId == ator.VisitanteId, cancellationToken)
       ?? throw new ErroAplicacaoException("BUSCA_NAO_ENCONTRADA", "Busca não encontrada.", TipoErro.NaoEncontrado);
 
-    if (busca.ConcluidaEm.HasValue)
+    if (!busca.ConcluidaEm.HasValue)
     {
-      var armazenado = await cache.ObterResultadoAsync<BuscaConsulta>(buscaId, cancellationToken);
+      var expirou = busca.ExpiraEm.Add(JanelaEntrega) <= DateTimeOffset.UtcNow;
 
-      if (armazenado is not null) return Revalidar(armazenado, busca.ConsultaOriginal);
+      return new(busca.Id, (expirou ? StatusBusca.Expirada : busca.Status).ToString(),
+        busca.EtapaAtual.ToString(), expirou, null, expirou ? "PRAZO_ESGOTADO" : null,
+        busca.QuantidadeFontesConsultadas, busca.QuantidadeFontesComSucesso, busca.QuantidadeFontesComFalha, []);
     }
+
+    var armazenado = await cache.ObterResultadoAsync<BuscaConsulta>(buscaId, cancellationToken);
+
+    if (armazenado is not null) return await EntregarAsync(ator, busca, armazenado, cancellationToken);
 
     var snapshots = await db.OfertasResultado
                             .AsNoTracking()
@@ -108,11 +117,21 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
       busca.MotivoSemResultado?.ToString(), busca.CodigoErro, busca.QuantidadeFontesConsultadas,
       busca.QuantidadeFontesComSucesso, busca.QuantidadeFontesComFalha, ofertas);
 
-    if (busca.ConcluidaEm.HasValue)
-      await cache.ArmazenarResultadoAsync(buscaId, resultado,
-        ofertas.Length > 0 ? ofertas.Min(x => x.ValidaAte) : DateTimeOffset.UtcNow.AddMinutes(1), cancellationToken);
+    await cache.ArmazenarResultadoAsync(buscaId, resultado,
+      ofertas.Length > 0 ? ofertas.Min(x => x.ValidaAte) : DateTimeOffset.UtcNow.AddMinutes(1), cancellationToken);
 
-    return Revalidar(resultado, busca.ConsultaOriginal);
+    return await EntregarAsync(ator, busca, resultado, cancellationToken);
+  }
+
+  private async Task<BuscaConsulta> EntregarAsync(AtorBusca ator, BuscaEntidade busca, BuscaConsulta resultado,
+    CancellationToken cancellationToken)
+  {
+    var entregavel = Revalidar(resultado, busca.ConsultaOriginal);
+
+    if (entregavel.Ofertas.Count > 0)
+      await acesso.ConfirmarEntregaAsync(ator, busca.Id, cancellationToken);
+
+    return entregavel;
   }
 
   internal static BuscaConsulta Revalidar(BuscaConsulta resultado, string consulta)

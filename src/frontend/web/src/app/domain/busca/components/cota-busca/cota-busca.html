@@ -8,12 +8,17 @@
       "
     >
       @if (inicio.limiteAtingido()) {
-        <p class="font-semibold">
-          Você utilizou as {{ acesso.limite }} buscas disponíveis neste período.
-        </p>
-        <p>
-          Novas buscas em {{ acesso.reiniciaEm | date: 'dd/MM/yyyy, HH:mm' }} (seu horário local).
-        </p>
+        @if (acesso.utilizado < acesso.limite) {
+          <p class="font-semibold">Você tem buscas com uma vaga reservada.</p>
+          <p>Buscas sem ofertas, com erro ou abandonadas liberam a vaga automaticamente.</p>
+        } @else {
+          <p class="font-semibold">
+            Você utilizou as {{ acesso.limite }} buscas disponíveis neste período.
+          </p>
+          <p>
+            Novas buscas em {{ acesso.reiniciaEm | date: 'dd/MM/yyyy, HH:mm' }} (seu horário local).
+          </p>
+        }
         <div class="mt-2 flex flex-wrap items-center gap-3">
           <button
             type="button"

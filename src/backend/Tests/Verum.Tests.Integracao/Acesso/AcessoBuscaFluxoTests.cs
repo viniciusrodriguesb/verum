@@ -58,9 +58,17 @@ public sealed class AcessoBuscaFluxoTests
 
     var db = verificar.ServiceProvider.GetRequiredService<AcessoDbContext>();
 
-    Assert.Equal(3, (await acesso.ObterAsync(conta, default)).Utilizado);
+    var saldoConta = await acesso.ObterAsync(conta, default);
 
-    Assert.Equal(1, (await acesso.ObterAsync(visitante, default)).Utilizado);
+    Assert.Equal(0, saldoConta.Utilizado);
+
+    Assert.Equal(0, saldoConta.Restante);
+
+    var saldoVisitante = await acesso.ObterAsync(visitante, default);
+
+    Assert.Equal(0, saldoVisitante.Utilizado);
+
+    Assert.Equal(0, saldoVisitante.Restante);
 
     Assert.Equal(1, await db.Concessoes.CountAsync(x => x.ContaId == identificador));
 
@@ -152,6 +160,81 @@ public sealed class AcessoBuscaFluxoTests
     Assert.Equal(original.Id, repetida.Id);
 
     Assert.Equal(1, await verificar.ServiceProvider.GetRequiredService<AcessoDbContext>().RegistrosUso.CountAsync());
+  }
+
+  [PostgreSqlFact]
+  public async Task CotaSoConfirmaNaEntregaELiberaBuscaSemOfertasOuAbandonada()
+  {
+    await using var ambiente = await FluxoBuscaPersistenciaTests.Ambiente.CriarAsync(limite: 1);
+
+    var ator = AtorBusca.Visitante(Guid.NewGuid());
+
+    async Task<Guid> Solicitar(string consulta, string chave)
+    {
+      await using var scope = ambiente.Host.Services.CreateAsyncScope();
+
+      return (await scope.ServiceProvider.GetRequiredService<IBuscaService>()
+        .SolicitarAsync(ator, new(consulta, chave), default)).Id;
+    }
+
+    var vazio = await Solicitar("kindle", "sem-ofertas");
+
+    await using (var scope = ambiente.Host.Services.CreateAsyncScope())
+    {
+      await scope.ServiceProvider.GetRequiredService<IProcessamentoBuscaService>().ProcessarAsync(vazio, default);
+
+      var resultado = await scope.ServiceProvider.GetRequiredService<IBuscaService>().ObterAsync(ator, vazio, default);
+
+      Assert.Equal("ConcluidaSemResultado", resultado.Status);
+
+      Assert.Equal(1, ambiente.Loja.Chamadas);
+    }
+
+    var falha = await Solicitar("kindle", "falha-tecnica");
+
+    await using (var scope = ambiente.Host.Services.CreateAsyncScope())
+    {
+      await scope.ServiceProvider.GetRequiredService<IFalhaBuscaService>().RegistrarAsync(falha, default);
+    }
+
+    var id = await Solicitar("ssd kingston", "abandonada");
+
+    await using (var scope = ambiente.Host.Services.CreateAsyncScope())
+    {
+      await scope.ServiceProvider.GetRequiredService<IProcessamentoBuscaService>().ProcessarAsync(id, default);
+
+      var acesso = scope.ServiceProvider.GetRequiredService<IAcessoBuscaService>();
+
+      var reservado = await acesso.ObterAsync(ator, default);
+
+      Assert.Equal(0, reservado.Utilizado);
+
+      Assert.Equal(0, reservado.Restante);
+
+      await scope.ServiceProvider.GetRequiredService<AcessoDbContext>().RegistrosUso
+        .Where(x => x.ReferenciaId == id).ExecuteUpdateAsync(x => x.SetProperty(y => y.ReservaAte, DateTimeOffset.UtcNow.AddSeconds(-1)));
+
+      Assert.Equal(1, (await acesso.ObterAsync(ator, default)).Restante);
+    }
+
+    async Task Receber()
+    {
+      await using var scope = ambiente.Host.Services.CreateAsyncScope();
+
+      var resultado = await scope.ServiceProvider.GetRequiredService<IBuscaService>().ObterAsync(ator, id, default);
+
+      Assert.Single(resultado.Ofertas);
+    }
+
+    await Task.WhenAll(Receber(), Receber());
+
+    await using var verificar = ambiente.Host.Services.CreateAsyncScope();
+
+    var confirmado = await verificar.ServiceProvider.GetRequiredService<IAcessoBuscaService>().ObterAsync(ator, default);
+
+    Assert.Equal(1, confirmado.Utilizado);
+
+    Assert.Equal(0, confirmado.Restante);
   }
 
   [PostgreSqlFact]

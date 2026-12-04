@@ -22,10 +22,57 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
 
     var fontes = coletas.Select(x => x.Diagnostico).ToList();
 
+    await VerificarCandidatasAsync(consulta, itens, fontes, cancellationToken, cancelamentoHost);
+
     if (quantidadeExistente + itens.Count < config.MinimoOfertas)
       await AdicionarFallbackIaAsync(consulta, itens, fontes, cancellationToken, cancelamentoHost);
 
     return new(itens.DistinctBy(x => x.Url).ToArray(), fontes);
+  }
+
+  private async Task VerificarCandidatasAsync(string consulta, List<OfertaDescoberta> itens, List<DiagnosticoFonte> fontes,
+    CancellationToken prazo, CancellationToken cancelamentoHost)
+  {
+    if (prazo.IsCancellationRequested) return;
+
+    var principais = itens.OrderBy(x => NormalizacaoOferta.Correspondencia(consulta, x.Nome)).Take(3).ToArray();
+
+    try
+    {
+      var verificacoes = await Task.WhenAll(principais.Select(x => lojas.VerificarAnuncioAsync(x.Fonte, x.Url, prazo)))
+        .WaitAsync(TimeSpan.FromSeconds(6), prazo);
+
+      for (var i = 0; i < principais.Length; i++)
+      {
+        var item = principais[i];
+
+        var verificada = verificacoes[i];
+
+        if (verificada is null) continue;
+
+        if (verificada.Disponivel == false
+          || IdentidadeProduto.CondicaoIncompativel(NormalizacaoOferta.Normalizar(consulta), verificada.Condicao ?? "")
+          || verificada.PrecoTotal.HasValue && !item.CondicaoPreco.Contains("PIX", StringComparison.OrdinalIgnoreCase)
+            && verificada.PrecoTotal != item.Preco)
+        {
+          itens.Remove(item);
+
+          var fonte = fontes.FindIndex(x => x.Fonte == item.Fonte);
+
+          if (fonte >= 0)
+            fontes[fonte] = fontes[fonte] with { Aceitos = fontes[fonte].Aceitos - 1, Codigo = "CANDIDATOS_REVALIDADOS" };
+        }
+        else
+          itens[itens.IndexOf(item)] = item with
+          {
+            Disponivel = verificada.Disponivel ?? item.Disponivel,
+            Condicao = verificada.Condicao ?? item.Condicao,
+            Vendedor = verificada.Vendedor ?? item.Vendedor
+          };
+      }
+    }
+    catch (OperationCanceledException) when (!cancelamentoHost.IsCancellationRequested) { }
+    catch (TimeoutException) { }
   }
 
   private async Task<(List<OfertaDescoberta> Itens, DiagnosticoFonte Diagnostico)> ConsultarLojaAsync(
@@ -49,7 +96,8 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
 
       return (Itens: validas, Diagnostico: new DiagnosticoFonte(fonte, false, "Concluida",
         resultado.Itens.Count + resultado.Descartados.Count, validas.Count,
-        resultado.LimiteAtingido ? "LIMITE_ATINGIDO" : validas.Count < resultado.Itens.Count + resultado.Descartados.Count ? "CANDIDATOS_DESCARTADOS" : null,
+        resultado.CodigoParcial ?? (resultado.LimiteAtingido ? "LIMITE_ATINGIDO"
+          : validas.Count < resultado.Itens.Count + resultado.Descartados.Count ? "CANDIDATOS_DESCARTADOS" : null),
         inicio, DateTimeOffset.UtcNow));
     }
     catch (Exception erro) when (!cancelamentoHost.IsCancellationRequested)

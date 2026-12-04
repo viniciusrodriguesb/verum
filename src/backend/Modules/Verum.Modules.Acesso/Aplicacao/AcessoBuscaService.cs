@@ -102,15 +102,19 @@ internal sealed class AcessoBuscaService(AcessoDbContext db, IOptions<AcessoOpti
 
     var inicio = new DateTimeOffset(agora.UtcDateTime.Date, TimeSpan.Zero);
 
-    var utilizado = await db.RegistrosUso.AsNoTracking().Where(x => x.RecursoCodigo == RecursoBusca
-      && x.ContaId == ator.ContaId && x.VisitanteId == ator.VisitanteId && x.OcorridoEm >= inicio)
-      .SumAsync(x => x.Quantidade, cancellationToken);
+    var uso = await db.RegistrosUso.AsNoTracking().Where(x => x.RecursoCodigo == RecursoBusca
+      && x.ContaId == ator.ContaId && x.VisitanteId == ator.VisitanteId
+      && (x.ReservaAte == null && x.OcorridoEm >= inicio || x.ReservaAte > agora))
+      .GroupBy(_ => 1)
+      .Select(x => new { Total = x.Sum(y => y.Quantidade), Confirmado = x.Sum(y => y.ReservaAte == null ? y.Quantidade : 0) })
+      .SingleOrDefaultAsync(cancellationToken);
 
     return new(ator.VisitanteId.HasValue ? "Visitante" : politica.Pacote.Codigo == "FREE" ? "Free" : "Pago",
-      politica.Pacote.Codigo, limite, utilizado, Math.Max(0, limite - utilizado), inicio.AddDays(1), validaAte);
+      politica.Pacote.Codigo, limite, uso?.Confirmado ?? 0, Math.Max(0, limite - (uso?.Total ?? 0)), inicio.AddDays(1), validaAte);
   }
 
-  public async Task RegistrarAsync(AtorBusca ator, Guid buscaId, DbConnection conexao, DbTransaction transacao, CancellationToken cancellationToken)
+  public async Task ReservarAsync(AtorBusca ator, Guid buscaId, DateTimeOffset reservaAte, DbConnection conexao,
+    DbTransaction transacao, CancellationToken cancellationToken)
   {
     // Cada contexto continua acessando apenas seu schema. O monólito compartilha a transação de aceitação.
     db.Database.SetDbConnection(conexao, contextOwnsConnection: false);
@@ -119,15 +123,10 @@ internal sealed class AcessoBuscaService(AcessoDbContext db, IOptions<AcessoOpti
 
     try
     {
-      await db.Database.ExecuteSqlInterpolatedAsync(
-        $"SELECT pg_advisory_xact_lock(hashtextextended({ator.Chave}, 710003))", cancellationToken);
+      await VerificarCotaAsync(ator, cancellationToken);
 
-      var acesso = await ObterAsync(ator, cancellationToken);
-
-      if (acesso.Restante == 0)
-        throw new ErroAplicacaoException("LIMITE_BUSCAS", "Limite diário de buscas atingido.", TipoErro.LimiteExcedido);
-
-      db.RegistrosUso.Add(new RegistroUso(RecursoBusca, 1, DateTimeOffset.UtcNow, ator.ContaId, ator.VisitanteId, buscaId));
+      db.RegistrosUso.Add(new RegistroUso(RecursoBusca, 1, DateTimeOffset.UtcNow, ator.ContaId, ator.VisitanteId, buscaId,
+        reservaAte: reservaAte));
 
       await db.SaveChangesAsync(cancellationToken);
     }
@@ -135,5 +134,61 @@ internal sealed class AcessoBuscaService(AcessoDbContext db, IOptions<AcessoOpti
     {
       await db.Database.UseTransactionAsync((DbTransaction?)null, CancellationToken.None);
     }
+  }
+
+  public async Task ConfirmarEntregaAsync(AtorBusca ator, Guid buscaId, CancellationToken cancellationToken)
+  {
+    var registros = db.RegistrosUso.Where(x => x.RecursoCodigo == RecursoBusca && x.ReferenciaId == buscaId
+      && x.ContaId == ator.ContaId && x.VisitanteId == ator.VisitanteId);
+
+    if (await registros.AnyAsync(x => x.ReservaAte == null, cancellationToken)) return;
+
+    await using var transacao = await db.Database.BeginTransactionAsync(cancellationToken);
+
+    await db.Database.ExecuteSqlInterpolatedAsync(
+      $"SELECT pg_advisory_xact_lock(hashtextextended({ator.Chave}, 710003))", cancellationToken);
+
+    var registro = await registros.SingleOrDefaultAsync(cancellationToken);
+
+    if (registro is not null && registro.ReservaAte is null) return;
+
+    var agora = DateTimeOffset.UtcNow;
+
+    if (registro is null || registro.ReservaAte <= agora)
+      await VerificarCotaAsync(ator, cancellationToken);
+
+    if (registro is null)
+      db.RegistrosUso.Add(new RegistroUso(RecursoBusca, 1, agora, ator.ContaId, ator.VisitanteId, buscaId));
+    else
+      registro.Confirmar(agora);
+
+    await db.SaveChangesAsync(cancellationToken);
+
+    await transacao.CommitAsync(cancellationToken);
+  }
+
+  public async Task LiberarReservaAsync(Guid buscaId, DbConnection conexao, DbTransaction transacao, CancellationToken cancellationToken)
+  {
+    db.Database.SetDbConnection(conexao, contextOwnsConnection: false);
+
+    await db.Database.UseTransactionAsync(transacao, cancellationToken);
+
+    try
+    {
+      await db.RegistrosUso.Where(x => x.RecursoCodigo == RecursoBusca && x.ReferenciaId == buscaId && x.ReservaAte != null)
+        .ExecuteDeleteAsync(cancellationToken);
+    }
+    finally
+    {
+      await db.Database.UseTransactionAsync((DbTransaction?)null, CancellationToken.None);
+    }
+  }
+
+  private async Task VerificarCotaAsync(AtorBusca ator, CancellationToken cancellationToken)
+  {
+    var acesso = await ObterAsync(ator, cancellationToken);
+
+    if (acesso.Restante == 0)
+      throw new ErroAplicacaoException("LIMITE_BUSCAS", "Limite diário de buscas atingido.", TipoErro.LimiteExcedido);
   }
 }

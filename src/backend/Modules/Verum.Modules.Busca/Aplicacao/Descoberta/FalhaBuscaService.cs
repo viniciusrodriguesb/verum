@@ -1,10 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Verum.Modules.Acesso.Contratos;
 using Verum.Modules.Busca.Contratos;
 using Verum.Modules.Busca.Infraestrutura.Persistencia;
 
 namespace Verum.Modules.Busca.Aplicacao.Descoberta;
 
-internal sealed class FalhaBuscaService(BuscaDbContext db) : IFalhaBuscaService
+internal sealed class FalhaBuscaService(BuscaDbContext db, IAcessoBuscaService acesso) : IFalhaBuscaService
 {
   public async Task RegistrarAsync(Guid buscaId, CancellationToken cancellationToken)
   {
@@ -23,7 +25,13 @@ internal sealed class FalhaBuscaService(BuscaDbContext db) : IFalhaBuscaService
 
       busca.RegistrarFalhaTecnica();
 
+      await using var transacao = await db.Database.BeginTransactionAsync(cancellationToken);
+
+      await acesso.LiberarReservaAsync(busca.Id, db.Database.GetDbConnection(), transacao.GetDbTransaction(), cancellationToken);
+
       await db.SaveChangesAsync(cancellationToken);
+
+      await transacao.CommitAsync(cancellationToken);
     }
     finally
     {
