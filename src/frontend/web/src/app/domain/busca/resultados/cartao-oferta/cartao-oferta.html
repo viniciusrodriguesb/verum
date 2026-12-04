@@ -40,12 +40,41 @@
       </div>
 
       <div class="order-1 min-w-0 lg:order-2">
-        <h2
-          class="font-heading text-verum-navy line-clamp-3 min-h-15 text-base leading-5 font-bold break-words"
-          [attr.title]="oferta().produto"
-        >
-          {{ oferta().produto }}
-        </h2>
+        <div #areaNome class="relative grid min-h-15 grid-cols-[minmax(0,1fr)_1.75rem] gap-1">
+          <h2
+            #titulo
+            class="font-heading text-verum-navy line-clamp-3 self-start text-base leading-5 font-bold break-words"
+          >
+            {{ oferta().produto }}
+          </h2>
+          @if (truncado()) {
+            <button
+              type="button"
+              class="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-blue-700 hover:bg-blue-50 focus-visible:outline-2"
+              aria-label="Ver nome completo da oferta"
+              [attr.aria-expanded]="nomeAberto()"
+              [attr.aria-controls]="nomeAberto() ? 'nome-' + oferta().id : null"
+              (pointerenter)="mostrarNomeAoPassar($event)"
+              (pointerleave)="ocultarNome()"
+              (focus)="mostrarNome()"
+              (blur)="ocultarNome()"
+              (click)="alternarNome()"
+            >
+              <svg lucideInfo [size]="17" [strokeWidth]="1.8" aria-hidden="true"></svg>
+            </button>
+          }
+          @if (truncado() && nomeAberto()) {
+            <p
+              [id]="'nome-' + oferta().id"
+              class="absolute inset-x-0 top-full z-40 rounded-lg border border-blue-200 bg-white p-3 text-sm break-words shadow-lg"
+            >
+              {{ oferta().produto }}
+            </p>
+          }
+        </div>
+        @if (atributos(); as resumoVariante) {
+          <p class="mt-1 text-sm font-semibold text-slate-700">{{ resumoVariante }}</p>
+        }
 
         <p class="mt-1 text-sm text-slate-600">
           {{ oferta().fabricante }}
@@ -147,29 +176,25 @@
             >Validade vencida · preço histórico</span
           >
         } @else {
-          Observado há {{ oferta().verificadaHaMinutos }} min
+          {{
+            oferta().verificadaHaMinutos < 1
+              ? 'Observado agora'
+              : 'Observado há ' + oferta().verificadaHaMinutos + ' min'
+          }}
         }
       </span>
     </div>
 
-    <div class="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+    <div class="mt-4 grid">
       <a
         [href]="oferta().urlOferta"
+        [attr.aria-label]="rotuloLoja() + ' (abre em nova aba)'"
         target="_blank"
         rel="noopener noreferrer sponsored"
         class="bg-verum-blue inline-flex min-h-11 items-center justify-center rounded-lg px-5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:outline-none motion-reduce:transition-none"
       >
-        {{ oferta().vencida ? 'Consultar loja' : 'Ver oferta' }}
-      </a>
-
-      <a
-        [routerLink]="['/radar/criar']"
-        [queryParams]="{ oferta: oferta().id }"
-        class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3.5 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 focus-visible:outline-none motion-reduce:transition-none"
-      >
-        <svg lucideRadar [size]="18" [strokeWidth]="1.9" aria-hidden="true"></svg>
-
-        <span>Radar em preparação</span>
+        {{ rotuloLoja() }}
+        <svg lucideExternalLink class="ml-2" [size]="16" aria-hidden="true"></svg>
       </a>
     </div>
   </div>
@@ -288,8 +313,16 @@
           {{ oferta().avaliacao.resumo }}
           @if (oferta().avaliacao.fundamentos; as dados) {
             <span
-              >Amostra: {{ dados.observacoes }} observações históricas. Confiança do cálculo:
-              {{ dados.confiancaCalculo }}.</span
+              >{{
+                dados.observacoes === 0
+                  ? 'Sem observações históricas.'
+                  : 'Amostra: ' +
+                    dados.observacoes +
+                    (dados.observacoes === 1
+                      ? ' observação histórica.'
+                      : ' observações históricas.')
+              }}
+              Confiança do cálculo: {{ dados.confiancaCalculo.toLowerCase() }}.</span
             >
           }
         </p>

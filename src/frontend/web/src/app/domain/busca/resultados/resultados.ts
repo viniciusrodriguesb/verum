@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   LucideArrowLeft,
   LucideCircleDollarSign,
@@ -23,7 +23,7 @@ import {
   LucideStar,
   LucideTag,
 } from '@lucide/angular';
-import { EMPTY, map, startWith, switchMap, timer } from 'rxjs';
+import { EMPTY, Subject, catchError, combineLatest, map, startWith, switchMap, timer } from 'rxjs';
 import { IniciarBuscaService } from '../services/iniciar-busca.service';
 
 import { BuscaConsulta } from '../dtos/busca-consulta.dto';
@@ -54,6 +54,7 @@ interface OpcaoOrdenacao {
   standalone: true,
   imports: [
     Header,
+    RouterLink,
     CotaBuscaComponent,
     NavegacaoMobileComponent,
     CartaoOfertaComponent,
@@ -181,8 +182,14 @@ export class ResultadosComponent {
   protected readonly possuiFiltrosAtivos = computed(() => {
     const filtros = this.filtrosAtuais();
 
-    return filtros.precoMinimo !== null || filtros.precoMaximo !== null;
+    return typeof filtros.precoMinimo === 'number' || typeof filtros.precoMaximo === 'number';
   });
+
+  private readonly novaTentativa = new Subject<void>();
+
+  protected tentarNovamente(): void {
+    this.novaTentativa.next();
+  }
 
   constructor() {
     this.observarTermoDaRota();
@@ -251,9 +258,9 @@ export class ResultadosComponent {
   }
 
   private observarTermoDaRota(): void {
-    this.rota.queryParamMap
+    combineLatest([this.rota.queryParamMap, this.novaTentativa.pipe(startWith(undefined))])
       .pipe(
-        switchMap((parametros) => {
+        switchMap(([parametros]) => {
           this.resultado.set(null);
           this.erro.set(null);
 
@@ -267,7 +274,12 @@ export class ResultadosComponent {
             void this.roteador.navigate(['/']);
             return EMPTY;
           }
-          return this.buscas.obter(id);
+          return this.buscas.obter(id).pipe(
+            catchError((erro: unknown) => {
+              this.erro.set(mensagemErroBusca(erro));
+              return EMPTY;
+            }),
+          );
         }),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -282,7 +294,6 @@ export class ResultadosComponent {
             this.resultado.set(resultado);
           }
         },
-        error: (erro) => this.erro.set(mensagemErroBusca(erro)),
       });
   }
 

@@ -58,7 +58,8 @@ describe('Comparativo público de planos', () => {
     expect(cards[1].textContent).toContain('42 buscas por dia');
     expect(cards[1].textContent).toContain('Radar em preparação');
     expect(cards[1].textContent).not.toContain('R$');
-    expect(cards[1].querySelector('button').disabled).toBe(true);
+    expect(cards[1].textContent).toContain('Contratação indisponível');
+    expect(cards[1].querySelector('button')).toBeNull();
     http.verify();
     fixture.destroy();
   });

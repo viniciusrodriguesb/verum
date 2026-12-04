@@ -30,6 +30,14 @@ export class ComparativoPlanosComponent implements OnInit {
   protected readonly nomePlano = (codigo: string) =>
     codigo === 'VISITANTE' ? 'Visitante' : nomePlano(codigo);
 
+  protected contratarDisponivel(plano: PlanoComparativo): boolean {
+    return (
+      plano.codigo === 'VISITANTE' ||
+      plano.codigo === 'FREE' ||
+      (plano.codigo !== 'VERUM_PLUS' && plano.contratacaoDisponivel && plano.valorMensal !== null)
+    );
+  }
+
   ngOnInit(): void {
     void this.carregar();
   }
@@ -38,7 +46,13 @@ export class ComparativoPlanosComponent implements OnInit {
     this.carregando.set(true);
     this.erro.set(false);
     try {
-      this.planos.set(await firstValueFrom(this.api.compararPlanos()));
+      const ordem = ['VISITANTE', 'FREE', 'BUSCA_PLUS', 'VERUM_PLUS'];
+
+      const planos = await firstValueFrom(this.api.compararPlanos());
+
+      this.planos.set(
+        [...planos].sort((a, b) => ordem.indexOf(a.codigo) - ordem.indexOf(b.codigo)),
+      );
     } catch {
       this.erro.set(true);
     } finally {
@@ -52,7 +66,7 @@ export class ComparativoPlanosComponent implements OnInit {
         VISITANTE: 'Experimente a busca, sem criar uma conta.',
         FREE: 'Seu ponto de partida para comparar com mais frequência.',
         BUSCA_PLUS: 'Mais buscas para pesquisar suas próximas compras.',
-        VERUM_PLUS: 'A proposta de acompanhar preços, disponível após a liberação do Radar.',
+        VERUM_PLUS: 'Mais buscas. Radar em preparação.',
       }[codigo] ?? ''
     );
   }

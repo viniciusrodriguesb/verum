@@ -114,9 +114,6 @@
     </div>
   </section>
 
-  @if (erro()) {
-    <p role="alert" class="mx-auto max-w-7xl px-5 py-4 text-sm text-red-700">{{ erro() }}</p>
-  }
   @if (resultado()?.parcial) {
     <p role="status" class="mx-auto max-w-7xl px-5 py-3 text-sm text-amber-800">
       Resultado parcial: algumas ofertas ou fontes não puderam ser aproveitadas nesta busca.
@@ -140,12 +137,13 @@
     >
       <button
         type="button"
-        class="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold lg:hidden"
+        class="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 px-4 text-sm font-semibold lg:hidden"
         [attr.aria-expanded]="filtrosAbertos()"
         aria-controls="painel-filtros"
         (click)="filtrosAbertos.update(inverterFiltros)"
       >
-        Filtros {{ possuiFiltrosAtivos() ? '· faixa de preço ativa' : '' }}
+        <svg lucideSlidersHorizontal [size]="18" [strokeWidth]="1.8" aria-hidden="true"></svg>
+        Filtros{{ possuiFiltrosAtivos() ? ' (1)' : '' }}
       </button>
       <aside
         id="painel-filtros"
@@ -248,7 +246,32 @@
           }
         </div>
 
-        @if (ofertasExibidas().length > 0) {
+        @if (erro() || resultado()?.status === 'Falhou') {
+          <div class="mt-4 rounded-xl border border-slate-200 bg-white p-6 text-center">
+            <p role="alert">{{ erro() ?? 'Não foi possível concluir a busca.' }}</p>
+            @if (erro()) {
+              <button
+                type="button"
+                class="min-h-11 font-semibold text-blue-700 underline"
+                (click)="tentarNovamente()"
+              >
+                Tentar novamente
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="min-h-11 font-semibold text-blue-700 underline"
+                (click)="voltarParaBusca()"
+              >
+                Fazer outra busca
+              </button>
+            }
+          </div>
+        } @else if (!resultado()) {
+          <p role="status" class="mt-4 rounded-xl border border-slate-200 bg-white p-6 text-center">
+            Carregando ofertas…
+          </p>
+        } @else if (ofertasExibidas().length > 0) {
           <div class="mt-3 grid items-stretch gap-3 md:grid-cols-2 xl:grid-cols-3">
             @for (oferta of ofertasExibidas(); track oferta.id) {
               <verum-cartao-oferta [oferta]="oferta" />
@@ -268,8 +291,8 @@
 
             <h2 class="text-verum-navy mt-4 text-lg font-bold">
               {{
-                resultado()?.status === 'Falhou'
-                  ? 'Não foi possível concluir a busca'
+                totalOfertasAnalisadas > 0
+                  ? 'Nenhuma oferta nesta faixa de preço'
                   : resultado()?.motivo === 'ConsultaInsuficiente'
                     ? 'Detalhe marca, modelo ou capacidade'
                     : 'Nenhuma oferta disponível'
@@ -278,15 +301,13 @@
 
             <p class="mt-2 max-w-md text-sm leading-6 text-slate-600">
               {{
-                resultado()?.status === 'Falhou'
-                  ? 'As fontes ficaram indisponíveis. Tente novamente mais tarde.'
-                  : possuiFiltrosAtivos()
-                    ? 'Nenhuma oferta corresponde a esta faixa de preço. Ajuste ou limpe os filtros.'
-                    : 'Não encontramos ofertas nas fontes consultadas. Tente outro produto ou detalhe a marca e o modelo.'
+                totalOfertasAnalisadas > 0
+                  ? 'Nenhuma oferta corresponde a esta faixa de preço. Ajuste ou limpe os filtros.'
+                  : 'Não encontramos ofertas nas fontes consultadas. Tente outro produto ou detalhe a marca e o modelo.'
               }}
             </p>
 
-            @if (possuiFiltrosAtivos()) {
+            @if (totalOfertasAnalisadas > 0) {
               <button
                 type="button"
                 class="bg-verum-blue mt-5 min-h-10 rounded-lg px-5 text-sm font-semibold text-white"
@@ -318,11 +339,15 @@
           </span>
 
           <div class="min-w-0">
-            <h2 class="text-verum-navy text-sm font-bold sm:text-base">Como funciona o ranking?</h2>
+            <h2 class="text-verum-navy text-sm font-bold sm:text-base">
+              <a routerLink="/institucional/ranking" class="text-blue-700 underline"
+                >Como funciona o ranking</a
+              >
+            </h2>
 
             <p class="mt-1 text-xs leading-5 text-[#536789]">
-              Analisamos preço, confiança da loja e atualização da oferta para recomendar as
-              melhores opções.
+              Primeiro verificamos se a oferta corresponde à sua busca. Depois consideramos preço,
+              qualidade da fonte e quando a oferta foi observada. Frete não entra na comparação.
             </p>
           </div>
         </aside>

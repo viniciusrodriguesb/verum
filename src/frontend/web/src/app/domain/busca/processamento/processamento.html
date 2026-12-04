@@ -30,16 +30,31 @@
   </button>
 </header>
 
-<main
-  class="min-h-0 lg:min-h-[calc(100dvh-84px)]"
-  [attr.aria-busy]="!erro()"
-  aria-labelledby="titulo-processamento"
->
-  @if (demorada() && !erro()) {
-    <p role="status" class="mx-auto max-w-3xl px-5 py-4 text-sm text-slate-600">
-      As fontes estão levando mais tempo. Você pode guardar este endereço e retomar a mesma
-      solicitação, sem consumir outra busca.
-    </p>
+<main class="min-h-0 lg:min-h-[calc(100dvh-84px)]" aria-labelledby="titulo-processamento">
+  @if (demorada()) {
+    <div class="mx-auto max-w-3xl px-5 py-4 text-sm text-slate-600">
+      <p role="status">
+        As lojas estão demorando a responder. Copie o link para retomar esta mesma busca mais tarde,
+        sem usar outra busca do seu limite diário.
+      </p>
+      <p>
+        Use a mesma conta ou, se estiver como visitante, o mesmo navegador com a sessão original.
+      </p>
+      <button
+        type="button"
+        class="min-h-11 font-semibold text-blue-700 underline"
+        (click)="copiarLink()"
+      >
+        Copiar link da busca
+      </button>
+      <span role="status">{{ linkCopiado() ? 'Link copiado.' : '' }}</span>
+      @if (linkManual(); as link) {
+        <label class="block"
+          >Copie o endereço da busca
+          <input readonly [value]="link" class="block w-full rounded border border-slate-300 p-2" />
+        </label>
+      }
+    </div>
   }
   @if (erro()) {
     <div
@@ -119,6 +134,7 @@
   </section>
 
   <section
+    [attr.aria-busy]="!erro()"
     class="area-processamento relative overflow-visible bg-white px-5 py-7 min-[360px]:px-5 lg:min-h-[calc(100dvh-194px)] lg:overflow-hidden lg:px-6 lg:pt-10 lg:pb-[30px]"
   >
     <div
@@ -260,8 +276,8 @@
           >
             <svg lucideShieldCheck [size]="20" [strokeWidth]="1.7" aria-hidden="true"></svg>
 
-            O tempo depende das fontes consultadas. Ao retomar esta solicitação, sua cota não é
-            debitada novamente.
+            O tempo depende das fontes consultadas. Retomar esta busca não usa outra busca do seu
+            limite diário.
           </div>
         </div>
       </article>

@@ -104,6 +104,24 @@ export class ProcessamentoComponent {
 
   protected readonly demorada = signal(false);
 
+  protected readonly linkCopiado = signal(false);
+
+  protected readonly linkManual = signal<string | null>(null);
+
+  protected async copiarLink(): Promise<void> {
+    const endereco = window.location.href;
+
+    this.linkCopiado.set(false);
+    this.linkManual.set(null);
+
+    try {
+      await navigator.clipboard.writeText(endereco);
+      this.linkCopiado.set(true);
+    } catch {
+      this.linkManual.set(endereco);
+    }
+  }
+
   private iniciadaEm = Date.now();
 
   private readonly indiceEtapaAtual = signal(0);
@@ -163,7 +181,7 @@ export class ProcessamentoComponent {
     },
     {
       icone: 'confianca',
-      titulo: 'Confiança da loja',
+      titulo: 'Qualidade da fonte',
       descricao: 'A qualidade inicial da fonte não confirma a reputação do vendedor.',
     },
     {
@@ -257,6 +275,8 @@ export class ProcessamentoComponent {
     this.iniciadaEm = Date.now();
 
     this.demorada.set(false);
+    this.linkCopiado.set(false);
+    this.linkManual.set(null);
 
     this.indiceEtapaAtual.set(0);
 
