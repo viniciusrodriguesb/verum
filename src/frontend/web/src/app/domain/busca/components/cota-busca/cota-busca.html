@@ -51,16 +51,3 @@
     </p>
   }
 </div>
-@if (!autenticacao.autenticado()) {
-  <p class="mt-3 text-sm text-slate-600 lg:hidden">
-    Crie uma conta Free para ter até 3 buscas por dia e consultar seu histórico. O Radar exige Verum
-    Plus.
-  </p>
-  <button
-    type="button"
-    class="min-h-11 text-sm font-semibold text-blue-700 underline lg:hidden"
-    (click)="autenticacao.cadastrar()"
-  >
-    Criar conta gratuita
-  </button>
-}

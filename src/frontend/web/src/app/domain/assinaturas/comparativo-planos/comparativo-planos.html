@@ -21,13 +21,13 @@
         <button class="acao" type="button" (click)="carregar()">Tentar novamente</button>
       </div>
     } @else {
-      <div class="grade">
+      <div class="grade" role="region" aria-label="Comparação dos planos" tabindex="0">
         @for (plano of planos(); track plano.codigo) {
           <article class="plano" [class.destaque]="plano.codigo === 'VERUM_PLUS'">
             <p class="categoria">
               {{
                 plano.codigo === 'VERUM_PLUS'
-                  ? 'BUSCA + RADAR'
+                  ? 'PARA SUA CONTA'
                   : plano.exigeConta
                     ? 'PARA SUA CONTA'
                     : 'SEM CADASTRO'
@@ -44,35 +44,23 @@
                   ><span> / mês</span>
                 </p>
                 <span>Assinatura mensal</span>
-              } @else {
-                <strong class="sem-preco">Contratação indisponível</strong
-                ><span>Sem oferta de assinatura neste momento</span>
               }
             </div>
-            <button
-              type="button"
-              class="acao"
-              [class.primaria]="plano.codigo === 'VERUM_PLUS'"
-              [disabled]="
-                plano.codigo === 'VERUM_PLUS' ||
-                (plano.valorMensal !== 0 && !plano.contratacaoDisponivel)
-              "
-              (click)="escolher(plano)"
-            >
-              {{
-                plano.codigo === 'VERUM_PLUS'
-                  ? 'Radar em preparação'
-                  : plano.codigo === 'VISITANTE'
+            @if (contratarDisponivel(plano)) {
+              <button type="button" class="acao" (click)="escolher(plano)">
+                {{
+                  plano.codigo === 'VISITANTE'
                     ? 'Experimentar a busca'
                     : plano.codigo === 'FREE'
                       ? autenticacao.autenticado()
                         ? 'Ver meu plano'
                         : 'Criar conta grátis'
-                      : plano.contratacaoDisponivel
-                        ? 'Conhecer a contratação'
-                        : 'Indisponível no momento'
-              }}
-            </button>
+                      : 'Conhecer a contratação'
+                }}
+              </button>
+            } @else {
+              <p class="status-comercial">Contratação indisponível</p>
+            }
             <ul aria-label="Benefícios do plano">
               <li>
                 <span class="check" aria-hidden="true">✓</span
@@ -96,7 +84,7 @@
               @if (plano.limiteRadares > 0) {
                 <li class="nao-incluido">
                   <span aria-hidden="true">—</span
-                  ><span>Radar em preparação. Ativação indisponível para todos os planos.</span>
+                  ><span>Monitoramento de preços pelo Radar (em preparação)</span>
                 </li>
               } @else {
                 <li class="nao-incluido">
@@ -109,15 +97,10 @@
       </div>
       <div class="condicoes">
         <p>
-          <strong>O que muda entre os planos?</strong> Busca Plus amplia as buscas. Verum Plus terá
-          o acompanhamento de anúncios pelo Radar após a liberação. O Radar está em preparação e não
-          pode ser ativado agora.
+          <strong>O que muda entre os planos?</strong> Busca Plus amplia o limite diário. O Radar
+          está em preparação para todos os usuários.
         </p>
-        <p>
-          Limites diários renovados à meia-noite UTC (21h no horário de Brasília). No Radar,
-          pausados ocupam vaga; encerrar libera espaço. O preço-alvo não inclui frete e as checagens
-          não são instantâneas.
-        </p>
+        <p>Limites diários renovados à meia-noite UTC (21h no horário de Brasília).</p>
         <p>
           Nos planos pagos, consulte valor, renovação e condições antes de confirmar. O pagamento é
           realizado no Mercado Pago; o acesso depende da confirmação do pagamento.

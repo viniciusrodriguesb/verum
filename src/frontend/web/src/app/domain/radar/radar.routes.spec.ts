@@ -24,9 +24,7 @@ describe('Radar em preparação', () => {
 
         await harness.navigateByUrl(rota, RadarEmPreparacaoComponent);
 
-        expect(harness.routeNativeElement?.textContent).toContain(
-          'O Radar ainda não está disponível',
-        );
+        expect(harness.routeNativeElement?.textContent).toContain('Verum Radar em preparação');
         expect(harness.routeNativeElement?.querySelector('form')).toBeNull();
       });
     }

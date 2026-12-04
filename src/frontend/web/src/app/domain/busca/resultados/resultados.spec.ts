@@ -1,7 +1,7 @@
 import { AUTENTICACAO_CONFIG } from '@core/autenticacao/configuracoes/autenticacao.config';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 import { BuscaConsulta } from '../dtos/busca-consulta.dto';
 import { BuscasService } from '../services/buscas.service';
@@ -47,7 +47,9 @@ describe('validade das ofertas na listagem', () => {
       ],
     };
 
-    const obter = vi.fn(() => of(resultado));
+    const resposta = new Subject<BuscaConsulta>();
+
+    const obter = vi.fn(() => resposta);
 
     TestBed.configureTestingModule({
       imports: [ResultadosComponent],
@@ -69,7 +71,34 @@ describe('validade das ofertas na listagem', () => {
 
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).not.toContain('validade vencida');
+    const pagina = fixture.nativeElement as HTMLElement;
+
+    expect(pagina.textContent).toContain('Carregando ofertas…');
+    expect(pagina.textContent).not.toContain('Nenhuma oferta disponível');
+
+    resposta.next(resultado);
+    fixture.detectChanges();
+
+    expect(pagina.textContent).not.toContain('validade vencida');
+
+    const minimo = pagina.querySelector<HTMLInputElement>('[formcontrolname="precoMinimo"]')!;
+
+    minimo.value = '6000';
+    minimo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(pagina.textContent).toContain('Filtros (1)');
+    expect(pagina.textContent).toContain('Nenhuma oferta nesta faixa de preço');
+
+    const limpar = Array.from(pagina.querySelectorAll('button')).find(
+      (botao) => botao.textContent.trim() === 'Limpar filtros',
+    );
+
+    limpar?.click();
+    fixture.detectChanges();
+
+    expect(pagina.textContent).not.toContain('Filtros (1)');
+    expect(pagina.querySelector('verum-cartao-oferta')).not.toBeNull();
 
     await vi.advanceTimersByTimeAsync(10000);
 
@@ -77,7 +106,7 @@ describe('validade das ofertas na listagem', () => {
 
     expect(fixture.nativeElement.textContent).toContain('validade vencida');
 
-    expect(fixture.nativeElement.textContent).toContain('Consultar loja');
+    expect(fixture.nativeElement.textContent).toContain('Ver na loja');
 
     expect(resultado.status).toBe('Concluida');
 

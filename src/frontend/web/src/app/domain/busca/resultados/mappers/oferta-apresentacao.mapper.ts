@@ -4,6 +4,14 @@ import { OfertaResultado } from '../models/oferta-resultado.model';
 export function apresentarOferta(dto: OfertaDto, agora = Date.now()): OfertaResultado {
   const host = new URL(dto.url).hostname;
 
+  const lojas = {
+    'www.kabum.com.br': { codigo: 'kabum', nome: 'KaBuM!' },
+    'www.amazon.com.br': { codigo: 'amazon', nome: 'Amazon' },
+    'amazon.com.br': { codigo: 'amazon', nome: 'Amazon' },
+  } as const;
+
+  const loja = lojas[host as keyof typeof lojas] ?? { codigo: host, nome: host };
+
   return {
     id: dto.ofertaId,
     produtoId: dto.varianteId,
@@ -20,8 +28,7 @@ export function apresentarOferta(dto: OfertaDto, agora = Date.now()): OfertaResu
     pontuacaoRanking: dto.pontuacao / 10,
     destaque: 'comum',
     loja: {
-      codigo: host === 'www.kabum.com.br' ? 'kabum' : host,
-      nome: host === 'www.kabum.com.br' ? 'KaBuM!' : host,
+      ...loja,
       confiavel: null,
     },
     avaliacao: {
