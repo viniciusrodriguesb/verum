@@ -61,12 +61,28 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
             return data?.['@graph'] ?? data ?? [];
           } catch { return []; }
         });
-        const products = ld.filter(x => x?.['@type'] === 'Product');
-        const offer = products.length === 1 && products[0].offers?.['@type'] === 'Offer' ? products[0].offers : null;
+        const tipo = (obj, nome) => [obj?.['@type']].flat().includes(nome);
+        const products = ld.filter(x => tipo(x, 'Product'));
+        const product = products.length === 1 ? products[0] : null;
+        const offer = tipo(product?.offers, 'Offer') ? product.offers : null;
+        const breadcrumbs = ld.filter(x => tipo(x, 'BreadcrumbList'));
+        const items = breadcrumbs.length === 1 && Array.isArray(breadcrumbs[0].itemListElement)
+          ? [...breadcrumbs[0].itemListElement].sort((a, b) => a?.position - b?.position) : [];
+        const title = typeof product?.name === 'string' ? product.name.trim() : null;
+        const category = typeof product?.category === 'string' ? product.category.trim() : null;
+        const trail = items.map(x => x?.name ?? x?.item?.name).filter(x => typeof x === 'string' && x.trim());
+        const leaf = title && trail.at(-1)?.trim().toLowerCase() === title.toLowerCase()
+          ? trail.at(-2) : trail.at(-1);
+        const book = ld.filter(x => tipo(x, 'Book'));
+        const language = book.length === 1 ? book[0].inLanguage : product?.inLanguage;
+        const categoryFromNav = [...document.querySelectorAll('#wayfinding-breadcrumbs_feature_div li a, nav[aria-label="Breadcrumb"] li a')]
+          .at(-1)?.textContent?.trim();
         const availability = offer?.availability ?? meta('availability') ?? document.querySelector('#availability')?.textContent?.trim();
         return [availability ?? null, offer?.itemCondition ?? meta('itemCondition') ?? null,
           offer?.seller?.name ?? null, (offer?.priceCurrency ?? meta('price:currency')) === 'BRL'
-            ? String(offer?.price ?? meta('price:amount') ?? '') : null];
+            ? String(offer?.price ?? meta('price:amount') ?? '') : null,
+          (category || meta('category') || categoryFromNav || (title ? leaf : null))?.slice(0, 300) ?? null,
+          title?.slice(0, 500) ?? null, typeof language === 'string' ? language.slice(0, 30) : null];
       }
       """);
 
@@ -91,7 +107,7 @@ internal sealed class ConsultaLojaPlaywright(NavegadorPlaywright navegador, IOpt
       || decimal.TryParse(dados[3], System.Globalization.NumberStyles.AllowDecimalPoint,
         System.Globalization.CultureInfo.InvariantCulture, out preco);
 
-    return new VerificacaoAnuncio(disponivel, condicao, dados[2], temPreco && preco > 0 ? preco : null);
+    return new VerificacaoAnuncio(disponivel, condicao, dados[2], temPreco && preco > 0 ? preco : null, dados[4], dados[5], dados[6]);
   }
 
   private static bool MesmoAnuncio(string original, string destino, bool compararCaminho = true) =>

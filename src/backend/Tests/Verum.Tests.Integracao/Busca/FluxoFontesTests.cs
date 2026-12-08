@@ -147,6 +147,39 @@ public sealed class FluxoFontesTests
     Assert.True(NormalizacaoOferta.Corresponde("iphone 16 256gb", "iPhone 16 256 GB"));
   }
 
+  [Theory]
+  [InlineData("amazon", false, 2)]
+  [InlineData("amazon", true, 1)]
+  [InlineData("kabum", false, 1)]
+  public async Task ReconsultaSomenteFontePrevistaSemOfertasValidas(string fonte, bool originalValido, int chamadas)
+  {
+    const string consulta = "Hábitos Atômicos";
+
+    var valida = new ItemConsultaLoja("https://loja.example/livro", new Dictionary<string, string?>
+    {
+      ["nome"] = consulta,
+      ["preco"] = "40,00"
+    });
+
+    var derivado = new ItemConsultaLoja("https://loja.example/resumo", new Dictionary<string, string?>
+    {
+      ["nome"] = "Resumo Hábitos Atômicos",
+      ["preco"] = "10,00"
+    });
+
+    var loja = new LojaFake
+    {
+      PorConsulta = termo => termo == consulta ? [originalValido ? valida : derivado] : [valida]
+    };
+
+    var resultado = await Service(loja, new IaFake { Disponivel = false }, lojas: [fonte])
+      .ConsultarAsync(consulta, 0, CancellationToken.None);
+
+    Assert.Equal(chamadas, loja.Chamadas);
+    Assert.Equal(originalValido || chamadas == 2 ? [valida.Url] : Array.Empty<string>(),
+      resultado.Ofertas.Select(x => x.Url));
+  }
+
   internal static ProdutoCandidatoIa Candidato() => new()
   {
     Nome = "SSD Kingston NV3 1TB",
@@ -195,6 +228,8 @@ public sealed class FluxoFontesTests
 
     public bool Vazia { get; set; }
 
+    public Func<string, IReadOnlyList<ItemConsultaLoja>>? PorConsulta { get; init; }
+
     public async Task<ResultadoConsultaLoja> ConsultarAsync(string loja, string consulta, CancellationToken cancellationToken = default)
     {
       cancellationToken.ThrowIfCancellationRequested();
@@ -207,7 +242,7 @@ public sealed class FluxoFontesTests
 
       if (loja == "lenta") await Task.Delay(Timeout.Infinite, cancellationToken);
 
-      return new ResultadoConsultaLoja(loja, DateTimeOffset.UtcNow, Vazia ? [] : [Item()], [], false);
+      return new ResultadoConsultaLoja(loja, DateTimeOffset.UtcNow, PorConsulta?.Invoke(consulta) ?? (Vazia ? [] : [Item()]), [], false);
     }
   }
 

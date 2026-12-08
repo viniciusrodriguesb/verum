@@ -35,7 +35,8 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
   {
     if (prazo.IsCancellationRequested) return;
 
-    var principais = itens.OrderBy(x => NormalizacaoOferta.Correspondencia(consulta, x.Nome)).Take(3).ToArray();
+    var principais = itens.OrderBy(x => NormalizacaoOferta.Correspondencia(consulta, x.Nome))
+      .ThenByDescending(x => NormalizacaoOferta.Relevancia(consulta, x.Nome)).Take(3).ToArray();
 
     try
     {
@@ -50,7 +51,13 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
 
         if (verificada is null) continue;
 
+        var titulo = verificada.Titulo ?? item.Nome;
+
         if (verificada.Disponivel == false
+          || IdentidadeProduto.ItemIncompativel(NormalizacaoOferta.Normalizar(consulta),
+            NormalizacaoOferta.Normalizar(titulo),
+            NormalizacaoOferta.Normalizar(verificada.Categoria ?? ""))
+          || IdentidadeProduto.EdicaoIncompativel(consulta, titulo, verificada.Idioma)
           || IdentidadeProduto.CondicaoIncompativel(NormalizacaoOferta.Normalizar(consulta), verificada.Condicao ?? "")
           || verificada.PrecoTotal.HasValue && !item.CondicaoPreco.Contains("PIX", StringComparison.OrdinalIgnoreCase)
             && verificada.PrecoTotal != item.Preco)
@@ -89,10 +96,17 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
 
       prazo.CancelAfter(TimeSpan.FromSeconds(options.Value.TimeoutFonteSegundos));
 
-      var resultado = await lojas.ConsultarAsync(fonte, consulta, prazo.Token).WaitAsync(prazo.Token);
+      var resultado = await lojas.ConsultarAsync(fonte, PoliticaConsultaLoja.Preparar(consulta), prazo.Token)
+        .WaitAsync(prazo.Token);
 
-      var validas = resultado.Itens.Select(x => NormalizacaoOferta.DaLoja(x, fonte, consulta, resultado.ConsultadaEm))
-        .OfType<OfertaDescoberta>().ToList();
+      var validas = FiltrarOfertas(resultado, fonte, consulta);
+
+      if (validas.Count == 0 && PoliticaConsultaLoja.SugerirAlternativa(fonte, consulta, resultado.Itens) is { } alternativa)
+      {
+        resultado = await ReconsultarAsync(resultado, alternativa, prazo.Token, cancellationToken);
+
+        validas = FiltrarOfertas(resultado, fonte, consulta);
+      }
 
       return (Itens: validas, Diagnostico: new DiagnosticoFonte(fonte, false, "Concluida",
         resultado.Itens.Count + resultado.Descartados.Count, validas.Count,
@@ -108,6 +122,33 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
         erro is OperationCanceledException or TimeoutException ? "TIMEOUT"
           : erro is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests }
             ? "FONTE_BLOQUEADA" : "FONTE_INDISPONIVEL", inicio, DateTimeOffset.UtcNow));
+    }
+  }
+
+  private static List<OfertaDescoberta> FiltrarOfertas(ResultadoConsultaLoja resultado, string fonte, string consulta) =>
+    resultado.Itens.Select(x => NormalizacaoOferta.DaLoja(x, fonte, consulta, resultado.ConsultadaEm))
+      .OfType<OfertaDescoberta>().ToList();
+
+  private async Task<ResultadoConsultaLoja> ReconsultarAsync(ResultadoConsultaLoja anterior,
+    string alternativa, CancellationToken prazo, CancellationToken cancelamentoBusca)
+  {
+    try
+    {
+      var nova = await lojas.ConsultarAsync(anterior.Loja, alternativa, prazo).WaitAsync(prazo);
+
+      return nova with
+      {
+        Itens = nova.Itens.Concat(anterior.Itens).DistinctBy(x => x.Url).ToArray(),
+        Descartados = anterior.Descartados.Concat(nova.Descartados).ToArray(),
+        LimiteAtingido = anterior.LimiteAtingido || nova.LimiteAtingido,
+        CodigoParcial = nova.CodigoParcial ?? anterior.CodigoParcial
+      };
+    }
+    catch (Exception erro) when (!cancelamentoBusca.IsCancellationRequested)
+    {
+      logger.LogDebug("Consulta alternativa indisponível: {TipoErro}.", erro.GetType().Name);
+
+      return anterior with { CodigoParcial = anterior.CodigoParcial ?? "RECONSULTA_INDISPONIVEL" };
     }
   }
 

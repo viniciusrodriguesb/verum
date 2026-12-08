@@ -8,12 +8,15 @@ namespace Verum.Modules.Busca.Aplicacao.Descoberta;
 
 internal static class NormalizacaoOferta
 {
+  public static string CorrigirGrafia(string consulta) =>
+    Regex.Replace(consulta, @"\bgalaxi(?=\s+[as]\d+\b)", "galaxy", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
   public static string Normalizar(string texto)
   {
     var semAcentos = Regex.Replace(texto.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD), @"\p{Mn}", "")
       .Normalize(NormalizationForm.FormC);
 
-    var modeloNormalizado = Regex.Replace(semAcentos, @"\bps\s*5\b", "playstation 5");
+    var modeloNormalizado = Regex.Replace(CorrigirGrafia(semAcentos), @"\bps\s*5\b", "playstation 5");
 
     var televisao = Regex.Replace(modeloNormalizado, @"\b(televisao|televisor|televisores)\b", "tv");
 
@@ -27,8 +30,10 @@ internal static class NormalizacaoOferta
   {
     var modelosUnificados = Regex.Replace(Normalizar(texto), @"\b(playstation|iphone)\s*(\d{1,2})\b", "$1$2");
 
-    var capacidadesUnificadas = Regex.Replace(modelosUnificados,
-      @"\b(\d+)\s+(tb|gb|mb|mhz|ghz|hz|mm|cm|ml|kg|w|v|k)\b", "$1$2");
+    var medidasPneu = Regex.Replace(modelosUnificados, @"\b(\d{3})\s*/\s*(\d{2})\s*r\s*(\d{2})\b", "$1/$2 r$3");
+
+    var capacidadesUnificadas = Regex.Replace(medidasPneu,
+      @"\b(\d+)\s+(tb|gb|mb|mhz|ghz|hz|mm|cm|ml|kg|g|w|v|k)\b", "$1$2");
 
     return Regex.Matches(capacidadesUnificadas, @"[a-z0-9]+").Select(x => x.Value).ToArray();
   }
@@ -103,7 +108,8 @@ internal static class NormalizacaoOferta
 
     var pedido = Normalizar(consulta);
 
-    if (!IdentidadeProduto.CompatibilidadeValida(pedido, titulo)) return 0m;
+    if (IdentidadeProduto.ItemIncompativel(pedido, titulo) || !IdentidadeProduto.CompatibilidadeValida(pedido, titulo)
+      || IdentidadeProduto.EdicaoIncompativel(consulta, nome)) return 0m;
 
     // Compatibilidade não prova identidade. Não mistura condição ou edição não solicitada.
     if (Regex.IsMatch(pedido, @"\b(iphone|smartphone|celular)\b")

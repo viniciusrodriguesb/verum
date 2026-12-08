@@ -6,6 +6,66 @@ namespace Verum.Tests.Integracao;
 public sealed class IdentidadeProdutosVariadosTests
 {
   [Theory]
+  [InlineData("macbook air m2", "adaptador hub para macbook air m2", "", true)]
+  [InlineData("moto g54", "pel�cula para moto g54", "", true)]
+  [InlineData("tv", "receptor vivensis tv sat", "", true)]
+  [InlineData("acai", "mesa de centro ripada acai", "", true)]
+  [InlineData("iphone 15", "iphone 15", "eletronicos > acessorios para celulares", true)]
+  [InlineData("iphone 15", "iphone 15 com cabo", "eletronicos > smartphones", false)]
+  [InlineData("pelicula moto g54", "pelicula para moto g54", "acessorios para celulares", false)]
+  [InlineData("controle dualsense", "controle sem fio dualsense para playstation 5", "", false)]
+  [InlineData("macbook air m2", "instellar compativel com macbook air m2", "", true)]
+  [InlineData("macbook air m2", "macbook air m2 compativel com monitores", "", false)]
+  [InlineData("controle dualsense", "base dock carregamento duplo compativel com controle dualsense", "", true)]
+  [InlineData("tv", "roku streaming stick full hd tv", "", true)]
+  [InlineData("tv", "smart tv com roku streaming integrado", "tvs e acessorios", false)]
+  [InlineData("acai", "balcao gaveteiro acai com rodizios", "", true)]
+  [InlineData("acai", "colher espatula para sorvete acai", "", true)]
+  [InlineData("acai", "polpa de acai congelada", "", false)]
+  [InlineData("controle dualsense", "estacao de carregamento para controle dualsense", "", true)]
+  [InlineData("tv", "tv stick 4k ultra hd", "", true)]
+  [InlineData("tv stick", "tv stick 4k ultra hd", "", false)]
+  [InlineData("mouse logitech mx master 3s", "fita antiderrapante para mouse logitech mx master 3s", "", true)]
+  [InlineData("mouse logitech mx master 3s", "mouse sem fio logitech mx master 3s", "", false)]
+  public void IdentificaCategoriaETipoSemExigirMetadados(string consulta, string titulo, string categoria, bool incompativel) =>
+    Assert.Equal(incompativel, IdentidadeProduto.ItemIncompativel(consulta, titulo, categoria));
+
+  [Theory]
+  [InlineData("Hábitos Atômicos", "Hábitos atómicos: Cambios pequeños, resultados extraordinarios", null, true)]
+  [InlineData("Hábitos Atômicos", "Hábitos Atômicos", "es-MX", true)]
+  [InlineData("Hábitos Atômicos", "Hábitos Atômicos: Pequenas mudanças", "pt-BR", false)]
+  [InlineData("Hábitos Atômicos edição em espanhol", "Hábitos atómicos: Cambios pequeños", "es", false)]
+  [InlineData("Galaxi A55", "Samsung Galaxy A55", null, false)]
+  public void DistingueIdiomaSemTratarAcentoComoIdentidadeUnica(string consulta, string titulo, string? idioma, bool incompativel) =>
+    Assert.Equal(incompativel, IdentidadeProduto.EdicaoIncompativel(consulta, titulo, idioma));
+
+  [Fact]
+  public void CorrigeMarcaAntesDeConsultarLojaPreservandoModelo()
+  {
+    Assert.Equal("galaxy A55", PoliticaConsultaLoja.Preparar("Galaxi A55"));
+    Assert.True(NormalizacaoOferta.Corresponde("Galaxi A55", "Samsung Galaxy A55"));
+    Assert.False(NormalizacaoOferta.Corresponde("Galaxi A55", "Samsung Galaxy A54"));
+  }
+
+  [Theory]
+  [InlineData("Açaí", "polpa de açaí")]
+  [InlineData("TV", "smart tv")]
+  [InlineData("Mouse Logitech MX Master 3S", "Logitech MX Master 3S")]
+  [InlineData("Mouse para jogos", "Mouse para jogos")]
+  public void RefinaAConsultaEnviadaSemAlterarOTextoOriginal(string consulta, string esperado) =>
+    Assert.Equal(esperado, PoliticaConsultaLoja.Preparar(consulta));
+
+  [Theory]
+  [InlineData("Hábitos Atômicos", "Resumo - Habitos Atomicos - Baseado no livro", false)]
+  [InlineData("Hábitos Atômicos", "Hábitos Atômicos: Caderno de Atividades", false)]
+  [InlineData("Resumo Hábitos Atômicos", "Resumo - Habitos Atomicos - Baseado no livro", true)]
+  [InlineData("Pneu Pirelli Cinturato 175/70 R14", "Pneu Pirelli Cinturato 175/70R14", true)]
+  [InlineData("Pneu Pirelli Cinturato 175/70 R14", "Pneu Pirelli Cinturato 175/65R14", false)]
+  [InlineData("Whey Protein Growth 900g", "Whey Protein Growth 900 g", true)]
+  public void MantemTipoEMedidaPedida(string consulta, string titulo, bool elegivel) =>
+    Assert.Equal(elegivel, NormalizacaoOferta.Relevancia(consulta, titulo) > 30m);
+
+  [Theory]
   [InlineData("macbook air m2", "Mouse Bluetooth para MacBook Air M2", false)]
   [InlineData("notebook dell inspiron 15", "Teclado Notebook para Dell Inspiron 15", false)]
   [InlineData("motorola moto g54", "Tela LCD para Motorola Moto G54", false)]

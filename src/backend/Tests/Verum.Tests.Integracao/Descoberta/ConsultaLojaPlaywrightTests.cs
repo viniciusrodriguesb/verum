@@ -47,6 +47,9 @@ public sealed class ConsultaLojaPlaywrightTests
     Assert.Equal("Loja Exemplo", anuncio.Vendedor);
 
     Assert.Equal(1299.9m, anuncio.PrecoTotal);
+    Assert.Equal("Celulares", anuncio.Categoria);
+    Assert.Equal("Celular Exemplo", anuncio.Titulo);
+    Assert.Equal("pt-BR", anuncio.Idioma);
   }
 
   [PlaywrightFact]
@@ -300,7 +303,8 @@ public sealed class ConsultaLojaPlaywrightTests
         "bloqueado" => Results.StatusCode(403),
         _ => Results.Content("""
           <script type="application/ld+json">
-          {"@type":"Product","offers":{"@type":"Offer","availability":"https://schema.org/InStock",
+          {"@type":"Product","name":"Celular Exemplo","category":"Celulares","inLanguage":"pt-BR",
+           "offers":{"@type":"Offer","availability":"https://schema.org/InStock",
            "itemCondition":"https://schema.org/NewCondition","seller":{"name":"Loja Exemplo"},
            "priceCurrency":"BRL","price":1299.9}}
           </script>
