@@ -14,21 +14,32 @@ on:
       environment:
         type: string
         default: production
+    secrets:
+      VPS_HOST:
+        required: false
+      VPS_USER:
+        required: false
+      VPS_SSH_KEY:
+        required: false
+      VPS_KNOWN_HOSTS:
+        required: false
 permissions:
   contents: read
   packages: read
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: ${{ inputs.environment }}
     concurrency:
       group: deploy-${{ inputs.environment }}-${{ inputs.service }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Implantar somente o serviço escolhido
         env:
           SERVICE: ${{ inputs.service }}
@@ -47,32 +58,59 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          case "$SERVICE" in api|worker-descoberta|worker-radar|web|keycloak|migrations) ;; *) exit 1 ;; esac
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Digest inválido"; exit 1; }
-          [[ "$VPS_ROOT" =~ ^/[a-zA-Z0-9/_-]+$ && "$VPS_ROOT" != "/" ]] || exit 1
-          [[ "$VPS_PORT" =~ ^[0-9]+$ ]] || exit 1
-          [[ "$VPS_USER" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
-          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || exit 1
-          [[ -n "$VPS_KEY" && -n "$VPS_KNOWN_HOSTS" ]] || { echo "Configure os secrets da VPS"; exit 1; }
+          umask 077
+
+          fail() { printf '%s\n' "$1" >&2; exit 1; }
+
+          case "$SERVICE" in
+            api|worker-descoberta|worker-radar|web|keycloak|migrations) ;;
+            *) fail "Serviço inválido." ;;
+          esac
+          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Digest da imagem inválido."
+          [[ "$VPS_ROOT" =~ ^/[a-zA-Z0-9/_-]+$ && "$VPS_ROOT" != "/" ]] || fail "VPS_ROOT inválido."
+          if ! [[ "$VPS_PORT" =~ ^[0-9]{1,5}$ ]] || ((10#$VPS_PORT < 1 || 10#$VPS_PORT > 65535)); then
+            fail "VPS_PORT inválida."
+          fi
+          [[ "$VPS_USER" =~ ^[a-zA-Z0-9_-]+$ ]] || fail "VPS_USER inválido ou ausente."
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9.-]+$ ]] || fail "VPS_HOST inválido ou ausente."
+          [[ "$REGISTRY_USER" =~ ^[a-zA-Z0-9_.-]+(\[bot\])?$ ]] || fail "Usuário do GHCR inválido."
+          [[ -n "$VPS_KEY" && -n "$VPS_KNOWN_HOSTS" ]] || fail "Configure VPS_SSH_KEY e VPS_KNOWN_HOSTS."
+
+          repository="${REPOSITORY,,}"
+          [[ "$repository" =~ ^[a-z0-9_.-]+/[a-z0-9_.-]+$ ]] || fail "Repositório do GHCR inválido."
+          package="ghcr.io/$repository"
+          paths=(deploy/scripts/deploy-service.sh "deploy/$SERVICE/compose.yaml")
           migration_image=""
           if [[ "$SERVICE" == api || "$SERVICE" == worker-* ]]; then
-            [[ "$MIGRATIONS_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || { echo "Informe migrations_digest"; exit 1; }
-            migration_image="ghcr.io/${REPOSITORY,,}/migrations@$MIGRATIONS_DIGEST"
+            [[ "$MIGRATIONS_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]] || fail "Digest de migrations inválido ou ausente."
+            migration_image="$package/migrations@$MIGRATIONS_DIGEST"
+            paths+=(deploy/migrations/compose.yaml)
           fi
+
           temp="$(mktemp -d)"
           trap 'rm -rf -- "$temp"' EXIT
           printf '%s\n' "$VPS_KEY" > "$temp/key"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$temp/known_hosts"
-          chmod 600 "$temp/key" "$temp/known_hosts"
-          ssh_options=(-i "$temp/key" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$temp/known_hosts")
+          registry_token="$REGISTRY_TOKEN"
+          unset VPS_KEY VPS_KNOWN_HOSTS REGISTRY_TOKEN
+          ssh_options=(
+            -F /dev/null -T -p "$VPS_PORT" -i "$temp/key"
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15
+            -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null
+            -o "UserKnownHostsFile=$temp/known_hosts"
+          )
           remote="$VPS_USER@$VPS_HOST"
           destination="$VPS_ROOT/releases/$RELEASE/$SERVICE"
-          ssh "${ssh_options[@]}" -p "$VPS_PORT" "$remote" "mkdir -p '$destination'"
-          paths=(deploy/scripts deploy/"$SERVICE")
-          [[ "$SERVICE" == migrations ]] || paths+=(deploy/migrations)
-          tar -czf "$temp/runtime.tgz" "${paths[@]}"
-          scp "${ssh_options[@]}" -P "$VPS_PORT" "$temp/runtime.tgz" "$remote:$destination/runtime.tgz"
-          ssh "${ssh_options[@]}" -p "$VPS_PORT" "$remote" "tar -xzf '$destination/runtime.tgz' -C '$destination'"
-          image="ghcr.io/${REPOSITORY,,}/$SERVICE@$DIGEST"
-          printf '%s' "$REGISTRY_TOKEN" | ssh "${ssh_options[@]}" -p "$VPS_PORT" "$remote" \
-            "bash '$destination/deploy/scripts/deploy-service.sh' '$VPS_ROOT' '$SERVICE' '$image' '$REGISTRY_USER' '$migration_image'"
+          image="$package/$SERVICE@$DIGEST"
+
+          printf -v transfer "umask 077; mkdir -p '%s' && tar --no-same-owner -xzf - -C '%s'" \
+            "$destination" "$destination"
+          printf -v rollout "bash '%s/deploy/scripts/deploy-service.sh' '%s' '%s' '%s' '%s' '%s'" \
+            "$destination" "$VPS_ROOT" "$SERVICE" "$image" "$REGISTRY_USER" "$migration_image"
+
+          # Os comandos já contêm os argumentos verificados no runner e já estão entre aspas.
+          # shellcheck disable=SC2029
+          {
+            tar -czf - "${paths[@]}" | ssh "${ssh_options[@]}" "$remote" "$transfer"
+            printf '%s' "$registry_token" | ssh "${ssh_options[@]}" "$remote" "$rollout"
+          }
