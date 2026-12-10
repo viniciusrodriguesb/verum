@@ -1,7 +1,10 @@
-import { TEMPO_LIMITE_API_MS } from '@shared/configuracoes/requisicoes-api.config';
-import { HttpClient } from '@angular/common/http';
+import {
+  SILENCIAR_AVISO_API,
+  TEMPO_LIMITE_API_MS,
+} from '@shared/configuracoes/requisicoes-api.config';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { exhaustMap, takeUntil, takeWhile, timeout, timer } from 'rxjs';
+import { EMPTY, catchError, endWith, exhaustMap, takeUntil, takeWhile, timeout, timer } from 'rxjs';
 import { AcessoBusca } from '../dtos/acesso-busca.dto';
 import { BuscaAceita } from '../dtos/busca-aceita.dto';
 import { BuscaConsulta } from '../dtos/busca-consulta.dto';
@@ -37,9 +40,12 @@ export class BuscasService {
       .pipe(timeout(TEMPO_LIMITE_API_MS));
   }
 
-  obter(id: string) {
+  obter(id: string, context?: HttpContext) {
     return this.http
-      .get<BuscaConsulta>(`/api/v1/buscas/${encodeURIComponent(id)}`, { withCredentials: true })
+      .get<BuscaConsulta>(`/api/v1/buscas/${encodeURIComponent(id)}`, {
+        withCredentials: true,
+        context,
+      })
       .pipe(timeout(TEMPO_LIMITE_API_MS));
   }
 
@@ -48,6 +54,17 @@ export class BuscasService {
       exhaustMap(() => this.obter(id)),
       takeWhile((busca) => busca.status === 'Recebida' || busca.status === 'Processando', true),
       takeUntil(timer(240000)),
+    );
+  }
+
+  acompanharAtualizacao(id: string) {
+    const context = new HttpContext().set(SILENCIAR_AVISO_API, true);
+
+    return timer(2000, 2000).pipe(
+      exhaustMap(() => this.obter(id, context).pipe(catchError(() => EMPTY))),
+      takeWhile((busca) => busca.atualizando === true, true),
+      takeUntil(timer(240000)),
+      endWith(null),
     );
   }
 }

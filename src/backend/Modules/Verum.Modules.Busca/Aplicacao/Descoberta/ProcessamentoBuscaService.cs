@@ -38,7 +38,7 @@ internal sealed class ProcessamentoBuscaService(
 
       db.ChangeTracker.Clear();
 
-      var busca = await db.Buscas.SingleOrDefaultAsync(x => x.Id == buscaId, cancellationToken)
+      var busca = await db.Buscas.Include(x => x.Resultado).SingleOrDefaultAsync(x => x.Id == buscaId, cancellationToken)
         ?? throw new InvalidOperationException("Mensagem referencia uma busca inexistente.");
 
       if (busca.ConcluidaEm.HasValue) return;
@@ -71,14 +71,13 @@ internal sealed class ProcessamentoBuscaService(
 
       await cache.InvalidarAsync(buscaId, cancellationToken);
 
-      logger.LogInformation("Busca finalizada: {Status}, {Ofertas} ofertas, parcial {Parcial}.", busca.Status, ranking.Count, busca.ResultadoParcial);
+      logger.LogInformation("Busca finalizada: {Status}, parcial {Parcial}.", busca.Status, busca.ResultadoParcial);
     }
     finally
     {
       try
       {
-        await db.Database.ExecuteSqlInterpolatedAsync(
-          $"SELECT pg_advisory_unlock(hashtextextended({buscaId.ToString()}, 710004))", CancellationToken.None);
+        await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock_all()", CancellationToken.None);
       }
       finally
       {
@@ -99,10 +98,20 @@ internal sealed class ProcessamentoBuscaService(
 
     try
     {
-      var variantes = await catalogo.ResolverAsync(busca.ConsultaNormalizada, prazo.Token);
+      if (busca.Resultado is not null)
+      {
+        // Buscas com o mesmo termo compartilham a coleta e leem o catálogo depois de obter a vaga.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+          $"SELECT pg_advisory_lock(hashtextextended({busca.ConsultaNormalizada}, 710005))", prazo.Token);
+      }
 
-      ofertasAtuais.AddRange((await ofertas.ObterAtuaisAsync(variantes, prazo.Token))
-        .Where(x => NormalizacaoOferta.Relevancia(busca.ConsultaOriginal, x.Nome) > 30m));
+      ofertasAtuais.AddRange(await SnapshotBusca.ObterAtuaisAsync(busca, catalogo, ofertas, prazo.Token));
+
+      var limite = DateTimeOffset.UtcNow.AddSeconds(-options.Value.IntervaloAtualizacaoSegundos);
+
+      var consultarFontes = busca.Resultado is { } inicial
+        ? !ofertasAtuais.Any(x => x.ObservadaEm >= limite || x.ObservadaEm > inicial.GeradoEm)
+        : ofertasAtuais.Count < options.Value.MinimoOfertas;
 
       var etapaCatalogo = new BuscaEtapa(busca.Id, EtapaBusca.Catalogo);
 
@@ -114,7 +123,7 @@ internal sealed class ProcessamentoBuscaService(
 
       await db.SaveChangesAsync(cancellationToken);
 
-      if (ofertasAtuais.Count < options.Value.MinimoOfertas)
+      if (consultarFontes)
       {
         var coleta = await fontes.ConsultarAsync(busca.ConsultaOriginal, ofertasAtuais.Count, prazo.Token, cancellationToken);
 
@@ -151,14 +160,24 @@ internal sealed class ProcessamentoBuscaService(
 
     await using (var transacao = await db.Database.BeginTransactionAsync(cancellationToken))
     {
-      var resultado = new ResultadoBusca(busca.Id, RankingOfertas.Versao, quantidadeEncontrada, ranking.Count, parcial);
+      var resultado = busca.Resultado;
 
-      db.Resultados.Add(resultado);
+      if (resultado is null)
+      {
+        resultado = new ResultadoBusca(busca.Id, RankingOfertas.Versao, quantidadeEncontrada, ranking.Count, parcial);
 
-      foreach (var item in ranking)
-        db.OfertasResultado.Add(new ResultadoOferta(resultado.Id, item.OfertaId, item.VarianteId, (short)item.Posicao,
-          ClassificacaoOferta.Alternativa, item.Pontuacao, item.PontuacaoPreco, item.PontuacaoConfianca,
-          item.PontuacaoAtualizacao, item.Explicacao, JsonSerializer.Serialize(item)));
+        db.Resultados.Add(resultado);
+
+        SnapshotBusca.AdicionarOfertas(db, resultado.Id, ranking);
+      }
+      else if (ranking.Any(x => x.ObservadaEm > resultado.GeradoEm))
+      {
+        await db.OfertasResultado.Where(x => x.ResultadoBuscaId == resultado.Id).ExecuteDeleteAsync(cancellationToken);
+
+        resultado.Atualizar(RankingOfertas.Versao, quantidadeEncontrada, ranking.Count, parcial);
+
+        SnapshotBusca.AdicionarOfertas(db, resultado.Id, ranking);
+      }
 
       var detalhesFontes = JsonSerializer.Serialize(new { fontes = diagnosticos });
 
@@ -180,11 +199,11 @@ internal sealed class ProcessamentoBuscaService(
 
       db.Etapas.Add(etapaResultado);
 
-      busca.Finalizar(ranking.Count, parcial, diagnosticos.Count(x => x.Status == "Concluida"),
+      busca.Finalizar(resultado.QuantidadeExibida, parcial, diagnosticos.Count(x => x.Status == "Concluida"),
         diagnosticos.Count(x => x.Status == "Falhou"), expirada,
         !consultaEspecifica ? MotivoBuscaSemResultado.ConsultaInsuficiente : null);
 
-      if (ranking.Count == 0)
+      if (resultado.QuantidadeExibida == 0)
         await acesso.LiberarReservaAsync(busca.Id, db.Database.GetDbConnection(), transacao.GetDbTransaction(), cancellationToken);
 
       await db.SaveChangesAsync(cancellationToken);

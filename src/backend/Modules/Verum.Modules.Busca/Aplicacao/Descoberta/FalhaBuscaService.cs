@@ -19,15 +19,20 @@ internal sealed class FalhaBuscaService(BuscaDbContext db, IAcessoBuscaService a
       await db.Database.ExecuteSqlInterpolatedAsync(
         $"SELECT pg_advisory_lock(hashtextextended({buscaId.ToString()}, 710004))", cancellationToken);
 
-      var busca = await db.Buscas.SingleOrDefaultAsync(x => x.Id == buscaId, cancellationToken);
+      var busca = await db.Buscas.Include(x => x.Resultado).SingleOrDefaultAsync(x => x.Id == buscaId, cancellationToken);
 
       if (busca is null || busca.ConcluidaEm.HasValue) return;
 
-      busca.RegistrarFalhaTecnica();
-
       await using var transacao = await db.Database.BeginTransactionAsync(cancellationToken);
 
-      await acesso.LiberarReservaAsync(busca.Id, db.Database.GetDbConnection(), transacao.GetDbTransaction(), cancellationToken);
+      if (busca.Resultado is { QuantidadeExibida: > 0 } inicial)
+        busca.Finalizar(inicial.QuantidadeExibida, true, 0, 0);
+      else
+      {
+        busca.RegistrarFalhaTecnica();
+
+        await acesso.LiberarReservaAsync(busca.Id, db.Database.GetDbConnection(), transacao.GetDbTransaction(), cancellationToken);
+      }
 
       await db.SaveChangesAsync(cancellationToken);
 

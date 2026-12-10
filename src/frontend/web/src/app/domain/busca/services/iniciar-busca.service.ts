@@ -88,7 +88,9 @@ export class IniciarBuscaService {
         next: (aceita) => {
           this.pendentes.concluir(consulta);
 
-          void this.roteador.navigate(['/busca/processamento'], {
+          const destino = aceita.resultadoDisponivel ? '/busca/resultado' : '/busca/processamento';
+
+          void this.roteador.navigate([destino], {
             queryParams: { q: consulta, id: aceita.id },
           });
         },

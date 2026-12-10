@@ -30,7 +30,7 @@ public static class DependencyInjection
       .Validate(x => x.MinimoOfertas is >= 1 and <= 100 && x.MaximoResultados is >= 1 and <= 100
         && x.PrazoSegundos is >= 5 and <= 900 && x.TimeoutFonteSegundos > 0 && x.TimeoutFonteSegundos <= x.PrazoSegundos
         && x.TimeoutIaSegundos > 0 && x.TimeoutIaSegundos <= x.PrazoSegundos
-        && x.LimiteVisitanteDiario is >= 1 and <= 1000
+        && x.LimiteVisitanteDiario is >= 1 and <= 1000 && x.IntervaloAtualizacaoSegundos is >= 1 and <= 600
         && System.Text.RegularExpressions.Regex.IsMatch(x.FilaSolicitacoes, "^[a-z][a-z0-9-]{1,99}$")
         && x.Lojas.Length <= 10 && x.Lojas.All(y => !string.IsNullOrWhiteSpace(y) && y.Length <= 100),
         "Limites de Busca inválidos.")

@@ -64,6 +64,8 @@ A VPS consulta os artefatos em conexões HTTPS de saída. Nenhum runner do GitHu
 
 O GitHub mostra o build e a publicação. O resultado da aplicação fica no journal da VPS e em `/opt/verum/state/pull-releases.json`. Uma falha de rollout fica registrada por artefato. Após corrigir o motivo, reexecute o job de imagem na `main` ou publique outra release. Para suspender novas coletas, execute `sudo systemctl disable --now verum-pull-releases.timer`. Confira a unidade de serviço antes de um rollback manual para aguardar qualquer deploy em andamento.
 
+A entrega imediata usa o mesmo contrato de fila. Atualize primeiro o Worker Descoberta e, depois de atualizar a API e o frontend, habilite `Busca__EntregaImediataHabilitada=true` no ambiente da API. A opção começa desabilitada no exemplo de produção para permitir atualização independente dos serviços. Em um rollback do worker, desabilite a opção e deixe o worker atual terminar as buscas em atualização antes de voltar à imagem anterior.
+
 O timer atualiza os containers selecionados. Alterações no próprio coletor ou em sua unidade systemd exigem atualizar os arquivos instalados e validar a unidade. Os bancos, o proxy, as redes e os arquivos de configuração do host têm operação própria. Upgrades do Keycloak podem alterar seu banco e seguem o procedimento de recuperação do runbook.
 
 ### Deploy manual por SSH

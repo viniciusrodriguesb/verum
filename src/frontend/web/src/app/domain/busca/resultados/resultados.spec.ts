@@ -11,6 +11,7 @@ import { ResultadosComponent } from './resultados';
 function configurarResultados(
   obter: (id: string) => Observable<BuscaConsulta>,
   rota = of(convertToParamMap({ id: 'busca-1', q: 'iphone 17' })),
+  acompanharAtualizacao = vi.fn(),
 ) {
   TestBed.configureTestingModule({
     imports: [ResultadosComponent],
@@ -24,7 +25,7 @@ function configurarResultados(
         provide: ActivatedRoute,
         useValue: { queryParamMap: rota },
       },
-      { provide: BuscasService, useValue: { obter } },
+      { provide: BuscasService, useValue: { obter, acompanharAtualizacao } },
     ],
   });
 }
@@ -167,6 +168,45 @@ describe('filtros da listagem', () => {
       ofertas,
     };
   }
+
+  it('mostra o catálogo enquanto aguarda a revisão e mantém o filtro de preço', () => {
+    const inicial = oferta(1, 'Digital', 'www.amazon.com.br', 'Novo');
+
+    const nova = { ...oferta(2, 'Com leitor', 'www.kabum.com.br', 'Novo'), preco: 2900 };
+
+    const atualizacoes = new Subject<BuscaConsulta>();
+
+    const acompanhar = vi.fn(() => atualizacoes);
+
+    const obter = vi.fn(() => of({ ...resultado('busca-1', [inicial]), atualizando: true }));
+
+    configurarResultados(obter, undefined, acompanhar);
+
+    const fixture = TestBed.createComponent(ResultadosComponent);
+
+    fixture.detectChanges();
+
+    const pagina = fixture.nativeElement as HTMLElement;
+
+    expect(pagina.textContent).toContain(inicial.nome);
+    expect(pagina.textContent).toContain('Atualizando ofertas');
+    expect(acompanhar).toHaveBeenCalledWith('busca-1');
+
+    const maximo = pagina.querySelector<HTMLInputElement>('[formcontrolname="precoMaximo"]')!;
+
+    maximo.value = '3000';
+    maximo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    atualizacoes.next(resultado('busca-1', [nova, inicial]));
+    fixture.detectChanges();
+
+    expect(pagina.textContent).toContain(nova.nome);
+    expect(pagina.textContent).not.toContain(inicial.nome);
+    expect(pagina.textContent).not.toContain('Atualizando ofertas');
+    expect(maximo.value).toBe('3000');
+    expect(obter).toHaveBeenCalledOnce();
+  });
 
   it('combina versão, site, condição e preço sem perder a ordem das 12 ofertas', () => {
     const amazon = 'www.amazon.com.br';

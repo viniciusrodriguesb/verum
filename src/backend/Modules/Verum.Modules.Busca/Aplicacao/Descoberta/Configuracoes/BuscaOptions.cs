@@ -8,6 +8,10 @@ public sealed class BuscaOptions
 
   public int MinimoOfertas { get; set; } = 3;
 
+  public bool EntregaImediataHabilitada { get; set; }
+
+  public int IntervaloAtualizacaoSegundos { get; set; } = 120;
+
   public int MaximoResultados { get; set; } = 12;
 
   public int PrazoSegundos { get; set; } = 180;
