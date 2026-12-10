@@ -1,4 +1,4 @@
-<nav class="navegacao-mobile" aria-label="Navegação principal">
+<nav class="navegacao-mobile" aria-label="Atalhos principais">
   <ul class="navegacao-mobile__lista">
     @for (item of itensNavegacao; track item.rota) {
       <li class="navegacao-mobile__item">
@@ -28,7 +28,7 @@
           </span>
 
           <span class="navegacao-mobile__rotulo">
-            {{ item.rotulo }}
+            {{ item.icone === 'conta' && !autenticacao.autenticado() ? 'Entrar' : item.rotulo }}
           </span>
         </a>
       </li>

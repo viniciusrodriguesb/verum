@@ -19,6 +19,7 @@ import { IniciarBuscaService } from '../services/iniciar-busca.service';
 import { IlustracaoRadarComponent } from '@shared/components/ilustracao-radar/ilustracao-radar';
 
 import { Header } from '@core/components/header/header';
+import { RodapeComponent } from '@core/components/rodape/rodape';
 import { ComparativoPlanosComponent } from '@domain/assinaturas/comparativo-planos/comparativo-planos';
 
 import { normalizarTermoBusca, validarTermoBusca } from '../validators/termo-busca.validator';
@@ -37,6 +38,7 @@ interface EtapaFuncionamento {
   standalone: true,
   imports: [
     Header,
+    RodapeComponent,
     ComparativoPlanosComponent,
     CotaBuscaComponent,
     NavegacaoMobileComponent,

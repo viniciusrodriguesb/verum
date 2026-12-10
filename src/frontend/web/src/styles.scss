@@ -29,6 +29,12 @@ html {
   );
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 body {
   color-scheme: light;
   background-color: var(--mat-sys-surface);
@@ -71,4 +77,40 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+::view-transition-group(root) {
+  animation-duration: 180ms;
+}
+
+::view-transition-old(root) {
+  animation: 120ms ease-out both verum-pagina-saida;
+}
+
+::view-transition-new(root) {
+  animation: 180ms ease-out both verum-pagina-entrada;
+}
+
+@keyframes verum-pagina-saida {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes verum-pagina-entrada {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }

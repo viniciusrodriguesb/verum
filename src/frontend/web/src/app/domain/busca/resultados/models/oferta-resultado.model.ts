@@ -29,9 +29,9 @@ export interface OfertaResultado {
   readonly quantidadeParcelas: number | null;
   readonly valorParcela: number | null;
   readonly freteGratis: boolean | null;
-  readonly produtoNovo: boolean | null;
+  readonly versaoProduto: string | null;
+  readonly condicaoProduto: string | null;
   readonly verificadaHaMinutos: number;
-  readonly pontuacaoRanking: number;
   readonly destaque: DestaqueOferta;
   readonly loja: LojaOferta;
   readonly avaliacao: AvaliacaoOferta;

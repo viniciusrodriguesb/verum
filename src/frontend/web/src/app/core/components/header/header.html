@@ -1,45 +1,73 @@
-<header class="cabecalho">
-  <div class="cabecalho__conteudo">
-    <a routerLink="/" class="cabecalho__marca" aria-label="Ir para a página inicial do Verum">
-      <img
-        src="images/verum-horizontal.png"
-        width="180"
-        height="60"
-        alt="Verum"
-        class="cabecalho__logo"
-      />
-    </a>
+<header class="cabecalho" [class.cabecalho--compacto]="buscaCompacta()">
+  <a
+    routerLink="/"
+    class="marca"
+    aria-label="Ir para a página inicial do Verum"
+    (click)="fecharMenu()"
+  >
+    <img class="logo" src="images/verum-horizontal.png" width="180" height="60" alt="Verum" />
+    @if (buscaCompacta()) {
+      <img class="simbolo" src="images/favicon-verum-512.png" width="32" height="32" alt="" />
+    }
+  </a>
 
-    <nav class="cabecalho__navegacao" aria-label="Navegação principal">
+  @if (buscaCompacta()) {
+    <div class="busca-compacta"><ng-content select="[cabecalhoBusca]" /></div>
+  }
+
+  <button
+    #botaoMenu
+    type="button"
+    class="botao-menu"
+    aria-controls="menu-cabecalho"
+    [attr.aria-expanded]="menuAberto()"
+    (click)="alternarMenu()"
+  >
+    @if (menuAberto()) {
+      <svg lucideX [size]="19" aria-hidden="true"></svg>
+    } @else {
+      <svg lucideMenu [size]="19" aria-hidden="true"></svg>
+    }
+    Menu
+  </button>
+
+  <div id="menu-cabecalho" class="painel" [class.painel--aberto]="menuAberto()">
+    <nav class="navegacao" aria-label="Navegação principal">
       @for (item of itensMenu; track item.rotulo) {
-        <a [routerLink]="item.rota" [fragment]="item.fragmento" class="cabecalho__link">
+        <a
+          [class.somente-desktop]="item.somenteDesktop"
+          [routerLink]="item.rota"
+          [fragment]="item.fragmento"
+          (click)="fecharMenu(true)"
+        >
           {{ item.rotulo }}
         </a>
       }
     </nav>
 
-    <div class="cabecalho__acoes">
+    <div class="acoes">
       @if (autenticacao.autenticado()) {
-        <a routerLink="/conta" class="cabecalho__entrar">{{ autenticacao.nome() }}</a>
-        <a href="#" (click)="$event.preventDefault(); autenticacao.sair()" class="cabecalho__entrar"
-          >Sair</a
+        <a routerLink="/conta" class="acao somente-desktop" (click)="fecharMenu(true)"
+          >Minha conta</a
         >
+        <button type="button" class="acao" (click)="fecharMenu(true); autenticacao.sair()">
+          Sair
+        </button>
       } @else {
-        <a
-          href="#"
-          (click)="$event.preventDefault(); autenticacao.entrar()"
-          class="cabecalho__entrar"
+        <button
+          type="button"
+          class="acao somente-desktop"
+          (click)="fecharMenu(true); autenticacao.entrar()"
         >
           Entrar
-        </a>
-
-        <a
-          href="#"
-          (click)="$event.preventDefault(); autenticacao.cadastrar()"
-          class="cabecalho__criar-conta"
+        </button>
+        <button
+          type="button"
+          class="acao acao--primaria"
+          (click)="fecharMenu(true); autenticacao.cadastrar()"
         >
           Criar conta
-        </a>
+        </button>
       }
     </div>
   </div>

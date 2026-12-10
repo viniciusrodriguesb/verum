@@ -1,0 +1,31 @@
+<footer
+  class="border-t border-slate-200 bg-slate-50 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] lg:pb-5"
+>
+  <div class="mx-auto max-w-7xl px-5 pt-7 sm:px-6 lg:px-8">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+      <div>
+        <a
+          routerLink="/"
+          aria-label="Página inicial do Verum"
+          class="inline-flex min-h-11 items-center rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+        >
+          <img src="images/verum-horizontal.png" width="120" height="40" alt="Verum" />
+        </a>
+        <p class="mt-1 text-sm leading-6 text-slate-600">
+          Compare ofertas e entenda os critérios da recomendação.
+        </p>
+      </div>
+      <nav
+        class="text-verum-navy [&>a]:hover:text-verum-blue grid text-sm font-semibold lg:flex lg:gap-5 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:rounded [&>a]:underline [&>a]:underline-offset-4 [&>a]:focus-visible:outline-2 [&>a]:focus-visible:outline-offset-2 [&>a]:focus-visible:outline-blue-700"
+        aria-label="Informações institucionais"
+      >
+        <a routerLink="/institucional/ranking">Como funciona o ranking</a>
+        <a routerLink="/institucional/termos">Termos de uso</a>
+        <a routerLink="/institucional/privacidade">Política de privacidade</a>
+      </nav>
+    </div>
+    <p class="mt-4 border-t border-slate-200 pt-4 text-xs leading-5 text-slate-600">
+      © {{ ano }} Vinicius Bastos. Todos os direitos reservados.
+    </p>
+  </div>
+</footer>

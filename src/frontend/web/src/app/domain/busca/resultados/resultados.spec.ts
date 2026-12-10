@@ -1,11 +1,33 @@
 import { AUTENTICACAO_CONFIG } from '@core/autenticacao/configuracoes/autenticacao.config';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
 
 import { BuscaConsulta } from '../dtos/busca-consulta.dto';
+import { OfertaResultado } from '../dtos/oferta-resultado.dto';
 import { BuscasService } from '../services/buscas.service';
 import { ResultadosComponent } from './resultados';
+
+function configurarResultados(
+  obter: (id: string) => Observable<BuscaConsulta>,
+  rota = of(convertToParamMap({ id: 'busca-1', q: 'iphone 17' })),
+) {
+  TestBed.configureTestingModule({
+    imports: [ResultadosComponent],
+    providers: [
+      {
+        provide: AUTENTICACAO_CONFIG,
+        useValue: { url: 'https://login.example.test', realm: 'teste', clientId: 'teste-web' },
+      },
+      provideRouter([]),
+      {
+        provide: ActivatedRoute,
+        useValue: { queryParamMap: rota },
+      },
+      { provide: BuscasService, useValue: { obter } },
+    ],
+  });
+}
 
 describe('validade das ofertas na listagem', () => {
   afterEach(() => vi.useRealTimers());
@@ -51,21 +73,7 @@ describe('validade das ofertas na listagem', () => {
 
     const obter = vi.fn(() => resposta);
 
-    TestBed.configureTestingModule({
-      imports: [ResultadosComponent],
-      providers: [
-        {
-          provide: AUTENTICACAO_CONFIG,
-          useValue: { url: 'https://login.example.test', realm: 'teste', clientId: 'teste-web' },
-        },
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { queryParamMap: of(convertToParamMap({ id: 'busca-1', q: 'iphone 17' })) },
-        },
-        { provide: BuscasService, useValue: { obter } },
-      ],
-    });
+    configurarResultados(obter);
 
     const fixture = TestBed.createComponent(ResultadosComponent);
 
@@ -88,7 +96,7 @@ describe('validade das ofertas na listagem', () => {
     fixture.detectChanges();
 
     expect(pagina.textContent).toContain('Filtros (1)');
-    expect(pagina.textContent).toContain('Nenhuma oferta nesta faixa de preço');
+    expect(pagina.textContent).toContain('Nenhuma oferta com estes filtros');
 
     const limpar = Array.from(pagina.querySelectorAll('button')).find(
       (botao) => botao.textContent.trim() === 'Limpar filtros',
@@ -113,5 +121,147 @@ describe('validade das ofertas na listagem', () => {
     expect(obter).toHaveBeenCalledOnce();
 
     fixture.destroy();
+  });
+});
+
+describe('filtros da listagem', () => {
+  function oferta(
+    posicao: number,
+    versaoProduto: string | null,
+    host: string,
+    condicaoProduto: string | null,
+  ): OfertaResultado {
+    return {
+      ofertaId: String(posicao),
+      varianteId: String(posicao),
+      nome: `Console PlayStation 5 Slim • Oferta ${posicao}`,
+      url: `https://${host}/produto/${posicao}`,
+      preco: 3000 + posicao * 100,
+      condicaoPreco: 'No PIX',
+      imagemUrl: null,
+      fonte: 'fixture',
+      observadaEm: '2026-10-12T11:45:05Z',
+      validaAte: '2099-10-12T12:00:05Z',
+      posicao,
+      pontuacao: 60 + posicao,
+      explicacao: 'Oferta observada',
+      pontuacaoPreco: 100,
+      pontuacaoConfianca: 50,
+      pontuacaoAtualizacao: 100,
+      versaoProduto,
+      condicaoProduto,
+    };
+  }
+
+  function resultado(id: string, ofertas: readonly OfertaResultado[]): BuscaConsulta {
+    return {
+      id,
+      status: 'Concluida',
+      etapa: 'Resultado',
+      parcial: false,
+      motivo: null,
+      codigoErro: null,
+      fontesConsultadas: 3,
+      fontesComSucesso: 3,
+      fontesComFalha: 0,
+      ofertas,
+    };
+  }
+
+  it('combina versão, site, condição e preço sem perder a ordem das 12 ofertas', () => {
+    const amazon = 'www.amazon.com.br';
+
+    const kabum = 'www.kabum.com.br';
+
+    const ofertas = [
+      oferta(1, 'Digital', amazon, 'Novo'),
+      oferta(2, 'Com leitor', kabum, 'Novo'),
+      oferta(3, 'Com leitor', amazon, 'Usado'),
+      oferta(4, 'Digital', 'amazon.com.br', 'Recondicionado'),
+      oferta(5, null, amazon, null),
+      oferta(6, 'Com leitor', kabum, null),
+      oferta(7, 'Digital', amazon, 'Novo'),
+      oferta(8, null, kabum, 'Usado'),
+      oferta(9, 'Com leitor', amazon, 'Novo'),
+      oferta(10, 'Digital', 'www.loja.example', null),
+      oferta(11, 'Com leitor', 'www.loja.example', 'Recondicionado'),
+      oferta(12, 'Digital', kabum, 'Novo'),
+    ];
+
+    const rota = new BehaviorSubject(convertToParamMap({ id: 'busca-1', q: 'PS5 Slim' }));
+
+    const obter = vi.fn((id: string) =>
+      of(resultado(id, id === 'busca-1' ? ofertas : [oferta(1, '128 GB', amazon, null)])),
+    );
+
+    configurarResultados(obter, rota);
+
+    const fixture = TestBed.createComponent(ResultadosComponent);
+
+    fixture.detectChanges();
+
+    const pagina = fixture.nativeElement as HTMLElement;
+
+    const titulos = () =>
+      Array.from(pagina.querySelectorAll('verum-cartao-oferta h2'), (item) =>
+        item.textContent.trim(),
+      );
+
+    const esperarOfertas = (...posicoes: number[]) =>
+      expect(titulos()).toEqual(posicoes.map((posicao) => ofertas[posicao - 1].nome));
+
+    const selects = () => [...pagina.querySelectorAll<HTMLSelectElement>('aside select')];
+
+    const opcoes = (campo: number) =>
+      [...selects()[campo].options].slice(1).map((opcao) => opcao.textContent.trim());
+
+    const selecionar = (campo: number, valor: string) => {
+      const select = selects()[campo];
+
+      select.value = valor;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+
+    expect(pagina.querySelector('[aria-label="Ordenar resultados"]')).toBeNull();
+    esperarOfertas(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+    expect(opcoes(0)).toEqual(['Com leitor', 'Digital']);
+    expect(opcoes(1)).toEqual(['Amazon', 'KaBuM!', 'loja.example']);
+    expect(opcoes(2)).toEqual(['Novo', 'Recondicionado', 'Usado']);
+
+    selecionar(0, 'Digital');
+    esperarOfertas(1, 4, 7, 10, 12);
+    selecionar(1, 'amazon');
+    esperarOfertas(1, 4, 7);
+    selecionar(2, 'Novo');
+    esperarOfertas(1, 7);
+    expect(pagina.textContent).toContain('Filtros (3)');
+
+    const minimo = pagina.querySelector<HTMLInputElement>('[formcontrolname="precoMinimo"]')!;
+
+    minimo.value = '3700';
+    minimo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    esperarOfertas(7);
+
+    selecionar(2, 'Usado');
+    esperarOfertas();
+    expect(pagina.textContent).toContain('Nenhuma oferta com estes filtros');
+
+    const limpar = [...pagina.querySelectorAll('button')].find(
+      (botao) => botao.textContent.trim() === 'Limpar filtros',
+    )!;
+
+    limpar.click();
+    fixture.detectChanges();
+    esperarOfertas(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
+    expect(obter).toHaveBeenCalledOnce();
+
+    selecionar(0, 'Digital');
+    rota.next(convertToParamMap({ id: 'busca-2', q: 'iPhone 15 128 GB' }));
+    fixture.detectChanges();
+    expect(selects()).toHaveLength(0);
+    expect(titulos()).toHaveLength(1);
+    expect(pagina.textContent).not.toContain('Filtros (1)');
   });
 });

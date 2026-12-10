@@ -1,22 +1,8 @@
-<div class="hidden lg:block">
-  <verum-header />
-</div>
-
-<header
-  class="sticky top-0 z-40 flex min-h-[64px] items-center gap-3 border-b border-slate-200 bg-white/95 px-3 py-2.5 backdrop-blur-xl lg:hidden"
->
+<verum-header [buscaCompacta]="true">
   <button
+    cabecalhoBusca
     type="button"
-    class="text-verum-navy inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
-    aria-label="Voltar para a busca"
-    (click)="voltarParaBusca()"
-  >
-    <svg lucideArrowLeft [size]="21" [strokeWidth]="2" aria-hidden="true"></svg>
-  </button>
-
-  <button
-    type="button"
-    class="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 text-slate-500 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+    class="flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-lg border border-slate-300 bg-white px-3 text-slate-500 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
     aria-label="Alterar produto pesquisado"
     (click)="voltarParaBusca()"
   >
@@ -26,7 +12,7 @@
       {{ formularioBusca.controls.termo.value }}
     </span>
   </button>
-</header>
+</verum-header>
 
 <main>
   <section class="border-b border-slate-200 bg-white">
@@ -143,7 +129,7 @@
         (click)="filtrosAbertos.update(inverterFiltros)"
       >
         <svg lucideSlidersHorizontal [size]="18" [strokeWidth]="1.8" aria-hidden="true"></svg>
-        Filtros{{ possuiFiltrosAtivos() ? ' (1)' : '' }}
+        Filtros{{ quantidadeFiltrosAtivos() ? ' (' + quantidadeFiltrosAtivos() + ')' : '' }}
       </button>
       <aside
         id="painel-filtros"
@@ -165,12 +151,30 @@
             <button
               type="button"
               class="text-verum-blue text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
-              [disabled]="!possuiFiltrosAtivos()"
+              [disabled]="!quantidadeFiltrosAtivos()"
               (click)="limparFiltros()"
             >
               Limpar
             </button>
           </div>
+
+          @for (grupo of gruposFiltros(); track grupo.campo) {
+            <div class="border-b border-slate-200 px-4 py-3">
+              <label class="text-verum-navy text-sm font-semibold" [for]="'filtro-' + grupo.campo">
+                {{ grupo.rotulo }}
+              </label>
+              <select
+                [id]="'filtro-' + grupo.campo"
+                [formControlName]="grupo.campo"
+                class="text-verum-navy mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600"
+              >
+                <option value="">Todas as opções</option>
+                @for (opcao of grupo.opcoes; track opcao.valor) {
+                  <option [value]="opcao.valor">{{ opcao.rotulo }}</option>
+                }
+              </select>
+            </div>
+          }
 
           <fieldset class="border-b border-slate-200 p-4">
             <legend class="text-verum-navy text-sm font-semibold">Faixa de preço</legend>
@@ -209,43 +213,6 @@
       </aside>
 
       <div class="min-w-0">
-        <div class="flex flex-wrap gap-2 pb-1" aria-label="Ordenar resultados">
-          @for (opcao of opcoesOrdenacao; track opcao.codigo) {
-            <button
-              type="button"
-              class="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border px-3.5 text-sm font-semibold transition-colors"
-              [ngClass]="
-                ordemSelecionada() === opcao.codigo
-                  ? 'border-verum-blue bg-verum-blue text-white shadow-sm'
-                  : 'text-verum-navy border-slate-300 bg-white hover:border-blue-400 hover:bg-blue-50'
-              "
-              [attr.aria-pressed]="ordemSelecionada() === opcao.codigo"
-              (click)="selecionarOrdenacao(opcao.codigo)"
-            >
-              @switch (opcao.icone) {
-                @case ('melhor-escolha') {
-                  <svg lucideStar [size]="17" [strokeWidth]="1.9" aria-hidden="true"></svg>
-                }
-
-                @case ('menor-preco') {
-                  <svg
-                    lucideCircleDollarSign
-                    [size]="17"
-                    [strokeWidth]="1.9"
-                    aria-hidden="true"
-                  ></svg>
-                }
-
-                @case ('mais-confiavel') {
-                  <svg lucideShieldCheck [size]="17" [strokeWidth]="1.9" aria-hidden="true"></svg>
-                }
-              }
-
-              {{ opcao.rotulo }}
-            </button>
-          }
-        </div>
-
         @if (erro() || resultado()?.status === 'Falhou') {
           <div class="mt-4 rounded-xl border border-slate-200 bg-white p-6 text-center">
             <p role="alert">{{ erro() ?? 'Não foi possível concluir a busca.' }}</p>
@@ -292,7 +259,7 @@
             <h2 class="text-verum-navy mt-4 text-lg font-bold">
               {{
                 totalOfertasAnalisadas > 0
-                  ? 'Nenhuma oferta nesta faixa de preço'
+                  ? 'Nenhuma oferta com estes filtros'
                   : resultado()?.motivo === 'ConsultaInsuficiente'
                     ? 'Detalhe marca, modelo ou capacidade'
                     : 'Nenhuma oferta disponível'
@@ -302,7 +269,7 @@
             <p class="mt-2 max-w-md text-sm leading-6 text-slate-600">
               {{
                 totalOfertasAnalisadas > 0
-                  ? 'Nenhuma oferta corresponde a esta faixa de preço. Ajuste ou limpe os filtros.'
+                  ? 'Ajuste ou limpe os filtros para ver outras ofertas.'
                   : 'Não encontramos ofertas nas fontes consultadas. Tente outro produto ou detalhe a marca e o modelo.'
               }}
             </p>
@@ -340,7 +307,10 @@
 
           <div class="min-w-0">
             <h2 class="text-verum-navy text-sm font-bold sm:text-base">
-              <a routerLink="/institucional/ranking" class="text-blue-700 underline"
+              <a
+                routerLink="/institucional/ranking"
+                queryParamsHandling="preserve"
+                class="rounded-sm text-blue-700 underline transition-colors hover:text-blue-900 active:text-blue-950 motion-reduce:transition-none"
                 >Como funciona o ranking</a
               >
             </h2>

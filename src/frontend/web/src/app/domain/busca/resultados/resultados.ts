@@ -14,16 +14,23 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
-  LucideArrowLeft,
-  LucideCircleDollarSign,
   LucideClock,
   LucideSearch,
   LucideShieldCheck,
   LucideSlidersHorizontal,
-  LucideStar,
   LucideTag,
 } from '@lucide/angular';
-import { EMPTY, Subject, catchError, combineLatest, map, startWith, switchMap, timer } from 'rxjs';
+import {
+  EMPTY,
+  Subject,
+  catchError,
+  combineLatest,
+  map,
+  startWith,
+  switchMap,
+  tap,
+  timer,
+} from 'rxjs';
 import { IniciarBuscaService } from '../services/iniciar-busca.service';
 
 import { BuscaConsulta } from '../dtos/busca-consulta.dto';
@@ -38,16 +45,6 @@ import { normalizarTermoBusca, validarTermoBusca } from '../validators/termo-bus
 import { CartaoOfertaComponent } from './cartao-oferta/cartao-oferta';
 import { OfertaResultado } from './models/oferta-resultado.model';
 
-type OrdemResultado = 'melhor-escolha' | 'menor-preco' | 'mais-confiavel';
-
-type IconeOrdenacao = 'melhor-escolha' | 'menor-preco' | 'mais-confiavel';
-
-interface OpcaoOrdenacao {
-  readonly codigo: OrdemResultado;
-  readonly rotulo: string;
-  readonly icone: IconeOrdenacao;
-}
-
 @Component({
   providers: [IniciarBuscaService],
   selector: 'verum-resultado-busca',
@@ -60,13 +57,10 @@ interface OpcaoOrdenacao {
     CartaoOfertaComponent,
     NgClass,
     ReactiveFormsModule,
-    LucideArrowLeft,
-    LucideCircleDollarSign,
     LucideClock,
     LucideSearch,
     LucideShieldCheck,
     LucideSlidersHorizontal,
-    LucideStar,
     LucideTag,
   ],
   host: {
@@ -100,6 +94,9 @@ export class ResultadosComponent {
   protected readonly filtrosAbertos = signal(false);
 
   protected readonly formularioFiltros = new FormGroup({
+    versao: new FormControl('', { nonNullable: true }),
+    loja: new FormControl('', { nonNullable: true }),
+    condicao: new FormControl('', { nonNullable: true }),
     precoMinimo: new FormControl<number | null>(null),
     precoMaximo: new FormControl<number | null>(null),
   });
@@ -111,8 +108,6 @@ export class ResultadosComponent {
     },
   );
 
-  private readonly ordemAtual = signal<OrdemResultado>('melhor-escolha');
-
   private readonly buscas = inject(BuscasService);
 
   protected readonly resultado = signal<BuscaConsulta | null>(null);
@@ -122,24 +117,6 @@ export class ResultadosComponent {
   protected get totalOfertasAnalisadas(): number {
     return this.resultado()?.ofertas.length ?? 0;
   }
-
-  protected readonly opcoesOrdenacao: readonly OpcaoOrdenacao[] = [
-    {
-      codigo: 'melhor-escolha',
-      rotulo: 'Melhor escolha',
-      icone: 'melhor-escolha',
-    },
-    {
-      codigo: 'menor-preco',
-      rotulo: 'Menor preço',
-      icone: 'menor-preco',
-    },
-    {
-      codigo: 'mais-confiavel',
-      rotulo: 'Qualidade da fonte',
-      icone: 'mais-confiavel',
-    },
-  ];
 
   private readonly agora = toSignal(timer(0, 10000).pipe(map(() => Date.now())), {
     initialValue: Date.now(),
@@ -153,36 +130,50 @@ export class ResultadosComponent {
     () => this.ofertas().filter((oferta) => oferta.vencida).length,
   );
 
-  protected readonly ofertasExibidas = computed(() => {
-    const filtros = this.filtrosAtuais();
+  protected readonly gruposFiltros = computed(() => {
+    const ofertas = this.ofertas();
 
-    const ofertasFiltradas = this.ofertas().filter((oferta) => {
-      if (
-        filtros.precoMinimo !== null &&
-        filtros.precoMinimo !== undefined &&
-        oferta.preco < filtros.precoMinimo
-      ) {
-        return false;
-      }
-
-      if (
-        filtros.precoMaximo !== null &&
-        filtros.precoMaximo !== undefined &&
-        oferta.preco > filtros.precoMaximo
-      ) {
-        return false;
-      }
-
-      return true;
-    });
-
-    return this.ordenarOfertas(ofertasFiltradas, this.ordemAtual());
+    return [
+      {
+        campo: 'versao',
+        rotulo: 'Versão do produto',
+        opcoes: this.opcoesFiltro(ofertas, (oferta) => oferta.versaoProduto),
+      },
+      {
+        campo: 'loja',
+        rotulo: 'Site da oferta',
+        opcoes: this.opcoesFiltro(
+          ofertas,
+          (oferta) => oferta.loja.codigo,
+          (oferta) => oferta.loja.nome,
+        ),
+      },
+      {
+        campo: 'condicao',
+        rotulo: 'Condição do produto',
+        opcoes: this.opcoesFiltro(ofertas, (oferta) => oferta.condicaoProduto),
+      },
+    ].filter((grupo) => grupo.opcoes.length > 1);
   });
 
-  protected readonly possuiFiltrosAtivos = computed(() => {
-    const filtros = this.filtrosAtuais();
+  protected readonly ofertasExibidas = computed(() => {
+    const { versao, loja, condicao, precoMinimo, precoMaximo } = this.filtrosAtuais();
 
-    return typeof filtros.precoMinimo === 'number' || typeof filtros.precoMaximo === 'number';
+    return this.ofertas().filter(
+      (oferta) =>
+        (!versao || oferta.versaoProduto === versao) &&
+        (!loja || oferta.loja.codigo === loja) &&
+        (!condicao || oferta.condicaoProduto === condicao) &&
+        (precoMinimo == null || oferta.preco >= precoMinimo) &&
+        (precoMaximo == null || oferta.preco <= precoMaximo),
+    );
+  });
+
+  protected readonly quantidadeFiltrosAtivos = computed(() => {
+    const { versao, loja, condicao, precoMinimo, precoMaximo } = this.filtrosAtuais();
+
+    return [versao, loja, condicao, precoMinimo != null || precoMaximo != null].filter(Boolean)
+      .length;
   });
 
   private readonly novaTentativa = new Subject<void>();
@@ -199,14 +190,6 @@ export class ResultadosComponent {
     const campoTermo = this.formularioBusca.controls.termo;
 
     return campoTermo.invalid && campoTermo.touched;
-  }
-
-  protected ordemSelecionada(): OrdemResultado {
-    return this.ordemAtual();
-  }
-
-  protected selecionarOrdenacao(ordem: OrdemResultado): void {
-    this.ordemAtual.set(ordem);
   }
 
   protected get buscaBloqueada(): boolean {
@@ -233,10 +216,7 @@ export class ResultadosComponent {
   }
 
   protected limparFiltros(): void {
-    this.formularioFiltros.reset({
-      precoMinimo: null,
-      precoMaximo: null,
-    });
+    this.formularioFiltros.reset();
   }
 
   protected obterMensagemErroBusca(): string | null {
@@ -258,7 +238,10 @@ export class ResultadosComponent {
   }
 
   private observarTermoDaRota(): void {
-    combineLatest([this.rota.queryParamMap, this.novaTentativa.pipe(startWith(undefined))])
+    combineLatest([
+      this.rota.queryParamMap.pipe(tap(() => this.limparFiltros())),
+      this.novaTentativa.pipe(startWith(undefined)),
+    ])
       .pipe(
         switchMap(([parametros]) => {
           this.resultado.set(null);
@@ -297,25 +280,23 @@ export class ResultadosComponent {
       });
   }
 
-  private ordenarOfertas(
+  private opcoesFiltro(
     ofertas: readonly OfertaResultado[],
-    ordem: OrdemResultado,
-  ): readonly OfertaResultado[] {
-    const ofertasOrdenadas = [...ofertas];
+    obterValor: (oferta: OfertaResultado) => string | null,
+    obterRotulo = obterValor,
+  ) {
+    const opcoes = new Map<string, string>();
 
-    switch (ordem) {
-      case 'menor-preco':
-        return ofertasOrdenadas.sort((primeira, segunda) => primeira.preco - segunda.preco);
+    for (const oferta of ofertas) {
+      const valor = obterValor(oferta);
 
-      case 'mais-confiavel':
-        return ofertasOrdenadas.sort(
-          (primeira, segunda) => segunda.avaliacao.confianca - primeira.avaliacao.confianca,
-        );
-
-      case 'melhor-escolha':
-        return ofertasOrdenadas.sort(
-          (primeira, segunda) => segunda.pontuacaoRanking - primeira.pontuacaoRanking,
-        );
+      if (valor) {
+        opcoes.set(valor, obterRotulo(oferta) ?? valor);
+      }
     }
+
+    return Array.from(opcoes, ([valor, rotulo]) => ({ valor, rotulo })).sort((a, b) =>
+      a.rotulo.localeCompare(b.rotulo, 'pt-BR', { numeric: true }),
+    );
   }
 }

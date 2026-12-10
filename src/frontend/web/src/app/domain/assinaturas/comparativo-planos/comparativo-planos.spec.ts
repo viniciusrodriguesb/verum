@@ -7,7 +7,7 @@ import { AutenticacaoService } from '@core/autenticacao/services/autenticacao.se
 import { ComparativoPlanosComponent } from './comparativo-planos';
 
 describe('Comparativo público de planos', () => {
-  it('usa limites reais e não oferece contratação nem preço inventado quando indisponível', async () => {
+  it('mantém o Verum Plus sem preço e sem botão mesmo se a API enviar valor e disponibilidade', async () => {
     TestBed.configureTestingModule({
       imports: [ComparativoPlanosComponent],
       providers: [
@@ -39,9 +39,9 @@ describe('Comparativo público de planos', () => {
         codigo: 'VERUM_PLUS',
         buscasDiarias: 42,
         exigeConta: true,
-        valorMensal: null,
+        valorMensal: 39.9,
         moeda: 'BRL',
-        contratacaoDisponivel: false,
+        contratacaoDisponivel: true,
         limiteRadares: 8,
         intervaloRadarMinutos: 120,
         radarDisponivel: true,

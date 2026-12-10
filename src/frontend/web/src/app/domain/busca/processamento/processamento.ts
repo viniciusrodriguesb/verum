@@ -13,7 +13,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import {
-  LucideArrowLeft,
   LucideCheck,
   LucidePencil,
   LucideRefreshCw,
@@ -66,7 +65,6 @@ interface InformacaoAvaliacao {
     NavegacaoMobileComponent,
     NgClass,
     ReactiveFormsModule,
-    LucideArrowLeft,
     LucideCheck,
     LucidePencil,
     LucideRefreshCw,

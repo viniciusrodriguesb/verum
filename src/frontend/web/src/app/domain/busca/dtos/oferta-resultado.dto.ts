@@ -19,4 +19,6 @@ export interface OfertaResultado {
   readonly pontuacaoAtualizacao: number;
 
   readonly fundamentos?: FundamentosRanking | null;
+  readonly condicaoProduto?: string | null;
+  readonly versaoProduto?: string | null;
 }

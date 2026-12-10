@@ -1,12 +1,22 @@
-import { Routes } from '@angular/router';
+import { Route, Routes } from '@angular/router';
 import { autenticadoGuard } from './core/autenticacao/guards/autenticado.guard';
+
+const paginasInstitucionais = [
+  { pagina: 'ranking', titulo: 'Como funciona o ranking' },
+  { pagina: 'termos', titulo: 'Termos de uso' },
+  { pagina: 'privacidade', titulo: 'Política de privacidade' },
+];
 
 export const routes: Routes = [
   {
-    path: 'institucional/:pagina',
-    title: 'Informações — Verum',
-    loadComponent: () =>
-      import('./domain/institucional/institucional').then((m) => m.InstitucionalComponent),
+    path: 'institucional',
+    children: paginasInstitucionais.map(({ pagina, titulo }): Route => ({
+      path: pagina,
+      title: `${titulo} — Verum`,
+      data: { pagina, titulo },
+      loadComponent: () =>
+        import('./domain/institucional/institucional').then((m) => m.InstitucionalComponent),
+    })),
   },
   {
     path: 'conta',

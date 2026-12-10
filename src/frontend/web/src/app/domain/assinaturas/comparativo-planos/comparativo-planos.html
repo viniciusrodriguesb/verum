@@ -1,5 +1,6 @@
 <section
   id="planos"
+  tabindex="-1"
   class="vitrine"
   aria-labelledby="titulo-planos"
   [attr.aria-busy]="carregando()"
@@ -36,14 +37,16 @@
             <h3>{{ nomePlano(plano.codigo) }}</h3>
             <p class="descricao">{{ descricao(plano.codigo) }}</p>
             <div class="preco">
-              @if (plano.valorMensal === 0) {
-                <strong>Grátis</strong><span>Sem mensalidade</span>
-              } @else if (plano.valorMensal !== null) {
-                <p>
-                  <strong>{{ plano.valorMensal | currency: plano.moeda }}</strong
-                  ><span> / mês</span>
-                </p>
-                <span>Assinatura mensal</span>
+              @if (contratarDisponivel(plano)) {
+                @if (plano.valorMensal === 0) {
+                  <strong>Grátis</strong><span>Sem mensalidade</span>
+                } @else if (plano.valorMensal !== null) {
+                  <p>
+                    <strong>{{ plano.valorMensal | currency: plano.moeda }}</strong
+                    ><span> / mês</span>
+                  </p>
+                  <span>Assinatura mensal</span>
+                }
               }
             </div>
             @if (contratarDisponivel(plano)) {

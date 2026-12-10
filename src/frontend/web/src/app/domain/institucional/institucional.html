@@ -1,0 +1,227 @@
+<verum-header />
+
+<main
+  class="pagina"
+  [class.pagina--texto]="pagina !== 'ranking'"
+  aria-labelledby="titulo-institucional"
+>
+  <a
+    class="voltar"
+    [routerLink]="buscaAnterior() ? '/busca/resultado' : '/'"
+    [queryParams]="buscaAnterior()"
+  >
+    <svg lucideArrowLeft [size]="18" aria-hidden="true"></svg>
+    {{ buscaAnterior() ? 'Voltar aos resultados' : 'Voltar para a busca' }}
+  </a>
+
+  <div class="apresentacao">
+    <span class="icone icone--principal" aria-hidden="true">
+      @switch (pagina) {
+        @case ('ranking') {
+          <svg lucideShieldCheck [size]="28"></svg>
+        }
+        @case ('termos') {
+          <svg lucideFileText [size]="28"></svg>
+        }
+        @case ('privacidade') {
+          <svg lucideLockKeyhole [size]="28"></svg>
+        }
+      }
+    </span>
+    <h1 id="titulo-institucional">{{ titulo }}</h1>
+    <p class="data">
+      Última atualização em <time datetime="2026-12-09">9 de dezembro de 2026</time>
+    </p>
+    @if (pagina === 'ranking') {
+      <p>
+        Entenda como o Verum seleciona as ofertas da sua busca e o que as notas dos cards dizem
+        sobre cada uma.
+      </p>
+    }
+  </div>
+
+  @switch (pagina) {
+    @case ('ranking') {
+      <section class="secao" aria-labelledby="titulo-criterios">
+        <h2 id="titulo-criterios">O que pesa na classificação</h2>
+        <ul class="criterios">
+          <li class="cartao">
+            <span class="icone" aria-hidden="true"><svg lucideSearchCheck [size]="21"></svg></span>
+            <h3>Correspondência</h3>
+            <p>
+              Primeiro verificamos se a oferta corresponde ao produto ou à variante que você buscou.
+            </p>
+          </li>
+          <li class="cartao">
+            <span class="icone" aria-hidden="true"><svg lucideTag [size]="21"></svg></span>
+            <h3>Preço</h3>
+            <p>
+              Comparamos ofertas da mesma variante e em condições de pagamento equivalentes. Também
+              consideramos o histórico quando há dados suficientes.
+            </p>
+          </li>
+          <li class="cartao">
+            <span class="icone" aria-hidden="true"><svg lucideShieldCheck [size]="21"></svg></span>
+            <h3>Qualidade da fonte</h3>
+            <p>
+              A nota considera de onde veio a oferta. Em marketplaces, confira também a reputação do
+              vendedor.
+            </p>
+          </li>
+          <li class="cartao">
+            <span class="icone" aria-hidden="true"><svg lucideClock [size]="21"></svg></span>
+            <h3>Atualização</h3>
+            <p>
+              Consideramos o tempo desde a última vez que o preço e a disponibilidade foram
+              observados.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="destaque" aria-labelledby="titulo-notas">
+        <span class="icone" aria-hidden="true"><svg lucideCircleHelp [size]="22"></svg></span>
+        <div>
+          <h2 id="titulo-notas">Como ler as notas</h2>
+          <p>
+            As notas vão de 0 a 10. A nota de preço é provisória quando tanto a amostra de ofertas
+            comparáveis quanto o histórico são insuficientes. Em
+            <strong>Por que recomendamos?</strong>, no card da oferta, você encontra a amostra e a
+            confiança do cálculo.
+          </p>
+        </div>
+      </section>
+      <p class="nota">
+        O frete fica fora da comparação. Confirme o valor total, a disponibilidade e as condições no
+        site da loja antes de comprar.
+      </p>
+    }
+    @case ('termos') {
+      <article class="cartao documento">
+        <p class="minuta">Minuta em revisão</p>
+
+        <section>
+          <h2>Sobre o Verum</h2>
+          <p>
+            O Verum é operado por Vinicius Bastos. A plataforma reúne e organiza ofertas de
+            terceiros para auxiliar na comparação de preços. A compra do produto ocorre no site da
+            loja escolhida. Antes de comprar, confira o vendedor, o preço final, o frete, a
+            disponibilidade e as condições da oferta.
+          </p>
+        </section>
+
+        <section>
+          <h2>Conta e limites de uso</h2>
+          <p>
+            É possível pesquisar como visitante ou com uma conta Verum. Os limites de busca e os
+            recursos disponíveis são informados na plataforma para cada tipo de acesso. A página
+            <a routerLink="/institucional/ranking">Como funciona o ranking</a> explica os critérios
+            usados para selecionar e ordenar as ofertas.
+          </p>
+        </section>
+
+        <section>
+          <h2>Planos e cobrança</h2>
+          <p>
+            Quando disponíveis, os planos pagos são assinaturas mensais com renovação automática. O
+            valor, os benefícios e as condições da assinatura são apresentados antes da confirmação.
+            O pagamento é feito no checkout do Mercado Pago, onde são inseridos os dados do cartão.
+            O acesso pago é liberado após a confirmação do pagamento.
+          </p>
+        </section>
+
+        <section>
+          <h2>Cancelamento e direitos do consumidor</h2>
+          <p>
+            A renovação pode ser cancelada em
+            <a routerLink="/conta" fragment="plano">Plano e assinatura</a>. Após a confirmação, as
+            próximas renovações são interrompidas e o período já pago permanece disponível até o
+            vencimento, observadas as hipóteses de devolução e os direitos previstos em lei.
+          </p>
+          <p>
+            O procedimento para exercer o direito de arrependimento será detalhado na versão
+            definitiva.
+          </p>
+          <p class="referencias">
+            <a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/decreto/d7962.htm"
+              >Decreto do comércio eletrônico</a
+            >
+            <a href="https://www.planalto.gov.br/ccivil_03/leis/l8078compilado.htm#art49"
+              >Código de Defesa do Consumidor</a
+            >
+          </p>
+        </section>
+      </article>
+    }
+    @case ('privacidade') {
+      <article class="cartao documento">
+        <p class="minuta">Minuta em revisão</p>
+
+        <section>
+          <h2>Quem é responsável</h2>
+          <p>
+            Vinicius Bastos é o responsável pelas decisões sobre o tratamento de dados pessoais no
+            Verum.
+          </p>
+        </section>
+
+        <section>
+          <h2>Conta e buscas</h2>
+          <p>
+            Ao criar uma conta, o Verum recebe dados de cadastro como nome, e-mail, nome de usuário
+            e identificador da conta. Esses dados são usados para autenticar o acesso, manter a
+            conta e aplicar os limites do plano. As consultas e os registros de uso permitem
+            executar buscas, apresentar as ofertas e disponibilizar o histórico para contas
+            autenticadas.
+          </p>
+        </section>
+
+        <section>
+          <h2>Cookies e armazenamento no navegador</h2>
+          <p>
+            O Verum usa um cookie técnico de 30 dias para reconhecer visitantes e aplicar o limite
+            de buscas. O navegador também pode manter informações temporárias para recuperar uma
+            solicitação de busca na mesma aba. O prazo do cookie é distinto do prazo de retenção dos
+            registros no servidor.
+          </p>
+        </section>
+
+        <section>
+          <h2>Pagamentos e sites externos</h2>
+          <p>
+            Ao contratar uma assinatura, o e-mail confirmado da conta é informado ao Mercado Pago
+            para iniciar a contratação. O Verum usa os identificadores da transação e o estado do
+            pagamento para administrar a assinatura. Os dados do cartão são informados no checkout
+            do provedor. Ao abrir uma oferta, você passa a navegar no site da loja, que possui suas
+            próprias práticas de privacidade.
+          </p>
+        </section>
+
+        <section>
+          <h2>Seus direitos e informações em revisão</h2>
+          <p>
+            A LGPD prevê direitos como solicitar acesso, correção ou exclusão dos dados pessoais
+            conforme a hipótese aplicável. O canal para essas solicitações está em definição.
+          </p>
+          <p>
+            A versão definitiva detalhará as finalidades e bases legais aplicáveis, os critérios de
+            retenção e exclusão, os provedores que recebem dados e eventuais transferências
+            internacionais.
+          </p>
+          <p class="referencias">
+            <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm"
+              >LGPD, arts. 9 e 18</a
+            >
+            <a
+              href="https://www.gov.br/anpd/pt-br/assuntos/titular-de-dados-1/direito-dos-titulares"
+              >Direitos dos titulares na ANPD</a
+            >
+          </p>
+        </section>
+      </article>
+    }
+  }
+</main>
+
+<verum-rodape />
+<verum-navegacao-mobile />

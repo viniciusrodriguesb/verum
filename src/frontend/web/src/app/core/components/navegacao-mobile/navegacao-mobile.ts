@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AutenticacaoService } from '@core/autenticacao/services/autenticacao.service';
 import { LucideCircleUserRound, LucideRadar, LucideSearch } from '@lucide/angular';
 
 type IconeNavegacao = 'busca' | 'radar' | 'conta';
@@ -20,6 +21,8 @@ interface ItemNavegacao {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NavegacaoMobileComponent {
+  protected readonly autenticacao = inject(AutenticacaoService);
+
   protected readonly itensNavegacao: readonly ItemNavegacao[] = [
     {
       icone: 'busca',
