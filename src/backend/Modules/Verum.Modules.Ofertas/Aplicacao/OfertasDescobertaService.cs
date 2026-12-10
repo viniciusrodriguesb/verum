@@ -95,6 +95,8 @@ internal sealed class OfertasDescobertaService(OfertasDbContext db) : IOfertasDe
     {
       LojaId = loja.Id,
 
+      CondicaoProduto = condicaoProduto == CondicaoProduto.Desconhecida ? null : condicaoProduto.ToString(),
+
       ConfiancaLoja = loja.PontuacaoConfianca,
 
       ConfiancaDado = fonte.NivelConfianca
@@ -170,6 +172,8 @@ internal sealed class OfertasDescobertaService(OfertasDbContext db) : IOfertasDe
       x.ImagemUrl, x.Fonte.Codigo, Math.Min(x.Fonte.NivelConfianca, x.Loja.PontuacaoConfianca), x.ObservadaEm, x.ValidaAte)
     {
       LojaId = x.LojaId,
+
+      CondicaoProduto = x.CondicaoProduto == CondicaoProduto.Desconhecida ? null : x.CondicaoProduto.ToString(),
 
       ConfiancaLoja = x.Loja.PontuacaoConfianca,
 

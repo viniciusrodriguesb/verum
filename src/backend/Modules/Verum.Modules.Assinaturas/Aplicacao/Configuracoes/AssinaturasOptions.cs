@@ -4,6 +4,8 @@ public sealed class AssinaturasOptions
 {
   public bool Habilitado { get; set; }
 
+  public bool VerumPlusHabilitado { get; set; }
+
   public string Gateway { get; set; } = "MercadoPago";
 
   public Dictionary<string, decimal> PrecosMensais { get; set; } = new();

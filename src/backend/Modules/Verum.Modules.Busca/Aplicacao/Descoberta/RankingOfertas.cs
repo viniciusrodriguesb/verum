@@ -49,6 +49,8 @@ internal static class RankingOfertas
 
       PontuacaoAtualizacao = decimal.Round(atualizacao, 2),
 
+      CondicaoProduto = x.CondicaoProduto,
+
       Fundamentos = calculo.Fundamentos
     };
   }

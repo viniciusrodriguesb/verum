@@ -12,4 +12,8 @@ public sealed record OfertaResultado(
   public decimal PontuacaoAtualizacao { get; init; }
 
   public FundamentosRanking? Fundamentos { get; init; }
+
+  public string? CondicaoProduto { get; init; }
+
+  public string? VersaoProduto { get; init; }
 }

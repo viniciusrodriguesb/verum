@@ -88,6 +88,49 @@ public sealed class RankingOfertasTests
     Assert.Equal(corresponde, NormalizacaoOferta.Corresponde(consulta, titulo));
   }
 
+  [Theory]
+  [InlineData("PS5 Slim", "Console PlayStation 5 Slim Digital 825GB", "Digital")]
+  [InlineData("PS5 Slim", "Console PlayStation 5 Slim 1TB com leitor de disco", "Com leitor")]
+  [InlineData("PS5 Slim", "Console PlayStation 5 Slim 1TB", null)]
+  [InlineData("PS5 Slim", "Console PlayStation 5 Slim Edição Digital com leitor", null)]
+  [InlineData("leitor PS5 Slim", "Unidade de disco para PlayStation 5 Slim Digital", null)]
+  [InlineData("iPhone 15", "Apple iPhone 15 128GB", "128 GB")]
+  [InlineData("iPhone 16 Pro Max", "Apple iPhone 16 Pro Max 256GB", "256 GB")]
+  [InlineData("Samsung S25", "Galaxy S25 128 GB 8 GB RAM", "128 GB")]
+  [InlineData("Galaxy A55", "Galaxy A55 256 GB, RAM: 8 GB", "256 GB")]
+  [InlineData("Galaxy A55", "Galaxy A55 8 GB RAM 256 GB", null)]
+  [InlineData("Xiaomi Redmi Note 13", "Redmi Note 13 128GB ou 256GB", null)]
+  [InlineData("SSD Kingston", "SSD Kingston NV2 1TB", "1 TB")]
+  [InlineData("SSD Kingston", "SSD Kingston compatível com até 1 TB", null)]
+  [InlineData("monitor lg 24", "Monitor LG 24 com 8GB de memória", null)]
+  [InlineData("RTX 4060", "RTX 4060 GDDR6 8GB", null)]
+  [InlineData("Dom Casmurro", "Dom Casmurro edição digital", null)]
+  public void IdentificaSomenteVersaoExplicitaEAplicavel(string consulta, string titulo, string? esperada)
+  {
+    var classificar = VersaoProduto.ParaConsulta(NormalizacaoOferta.Normalizar(consulta));
+
+    Assert.Equal(esperada, classificar?.Invoke(titulo));
+  }
+
+  [Fact]
+  public void EntregaVersaoDoSnapshotEConservaCondicaoDaFonte()
+  {
+    const string consulta = "iPhone 15";
+
+    var ranking = RankingOfertas.Classificar(
+      [Oferta("Apple iPhone 15 128 GB", 80m) with { CondicaoProduto = "Novo" }, Oferta("Apple iPhone 15 256 GB", 80m)],
+      12, consulta);
+
+    var entrega = BuscaService.Revalidar(new(Guid.NewGuid(), "Concluida", "Resultado", false, null, null, 1, 1, 0,
+      ranking), consulta);
+
+    Assert.Contains(entrega.Ofertas, x => x.VersaoProduto == "128 GB" && x.CondicaoProduto == "Novo");
+
+    Assert.Contains(entrega.Ofertas, x => x.VersaoProduto == "256 GB" && x.CondicaoProduto is null);
+
+    Assert.Equal(ranking.Select(x => x.OfertaId), entrega.Ofertas.Select(x => x.OfertaId));
+  }
+
   private static OfertaConsultada Oferta(string nome, decimal confianca) => new(
     Guid.NewGuid(), Guid.NewGuid(), nome, "https://loja.example/produto/" + Guid.NewGuid(), 500m,
     "Preço anunciado", null, "teste", confianca, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(15));

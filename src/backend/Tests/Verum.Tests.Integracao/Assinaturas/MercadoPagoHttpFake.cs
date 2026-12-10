@@ -66,6 +66,8 @@ internal sealed class MercadoPagoHttpFake : HttpMessageHandler
 
     if (path == "/authorized_payments/search")
     {
+      if (query.ContainsKey("limit")) return new(HttpStatusCode.BadRequest);
+
       var encontrados = Assinaturas.Values.Where(x => query.ContainsKey("payment_id")
         ? x.PagamentoId.ToString() == query["payment_id"] : x.Id == query["preapproval_id"]).Where(x => x.PagamentoId > 0).ToArray();
 

@@ -117,9 +117,26 @@ public sealed class PagamentosFluxoTests(ITestOutputHelper output)
   }
 
   [PostgreSqlFact]
-  public async Task VerumPlusSoLiberaRadarAposConfirmacaoDoPagamento()
+  public async Task VerumPlusPermaneceBloqueadoComRadarEPrecoConfigurados()
   {
     await using var ambiente = await CriarAsync(radar: true);
+
+    await using var scope = ambiente.Services.CreateAsyncScope();
+
+    var assinaturas = scope.ServiceProvider.GetRequiredService<IAssinaturasService>();
+
+    Assert.Equal("BUSCA_PLUS", Assert.Single(await assinaturas.ListarPlanosAsync(default)).Codigo);
+
+    await Assert.ThrowsAsync<ErroAplicacaoException>(() =>
+      assinaturas.CriarAsync(Guid.NewGuid(), "conta@example.test", new("VERUM_PLUS", "bloqueado"), default));
+
+    Assert.Empty(ambiente.Http.Assinaturas);
+  }
+
+  [PostgreSqlFact]
+  public async Task VerumPlusSoLiberaRadarAposConfirmacaoDoPagamento()
+  {
+    await using var ambiente = await CriarAsync(radar: true, verumPlus: true);
 
     var conta = Guid.NewGuid();
 
@@ -546,7 +563,7 @@ public sealed class PagamentosFluxoTests(ITestOutputHelper output)
     throw new InvalidOperationException("Fila não esvaziou.");
   }
 
-  private static async Task<Ambiente> CriarAsync(bool falhaAcesso = false, bool radar = false)
+  private static async Task<Ambiente> CriarAsync(bool falhaAcesso = false, bool radar = false, bool verumPlus = false)
   {
     var banco = await FluxoBuscaPersistenciaTests.Ambiente.CriarAsync();
 
@@ -558,6 +575,7 @@ public sealed class PagamentosFluxoTests(ITestOutputHelper output)
     {
       ["ConnectionStrings:PostgreSQL"] = conexao,
       ["Assinaturas:Habilitado"] = "true",
+      ["Assinaturas:VerumPlusHabilitado"] = verumPlus.ToString(),
       ["Assinaturas:PrecosMensais:BUSCA_PLUS"] = "19.90",
       ["Assinaturas:PrecosMensais:VERUM_PLUS"] = "39.90",
       ["Assinaturas:MercadoPago:AccessToken"] = "teste",

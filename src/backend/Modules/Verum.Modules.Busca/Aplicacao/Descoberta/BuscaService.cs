@@ -136,10 +136,13 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
 
   internal static BuscaConsulta Revalidar(BuscaConsulta resultado, string consulta)
   {
-    var elegiveis = resultado.Ofertas.Where(x => NormalizacaoOferta.Relevancia(consulta, x.Nome) > 30m)
-      .Select((x, indice) => x with { Posicao = indice + 1 }).ToArray();
+    var classificarVersao = VersaoProduto.ParaConsulta(NormalizacaoOferta.Normalizar(consulta));
 
-    return elegiveis.Length == resultado.Ofertas.Count ? resultado : resultado with
+    var elegiveis = resultado.Ofertas.Where(x => NormalizacaoOferta.Relevancia(consulta, x.Nome) > 30m)
+      .Select((x, indice) => x with { Posicao = indice + 1, VersaoProduto = classificarVersao?.Invoke(x.Nome) })
+      .ToArray();
+
+    return elegiveis.Length == resultado.Ofertas.Count ? resultado with { Ofertas = elegiveis } : resultado with
     {
       Ofertas = elegiveis,
 

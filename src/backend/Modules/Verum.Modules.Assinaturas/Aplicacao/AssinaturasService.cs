@@ -17,9 +17,11 @@ namespace Verum.Modules.Assinaturas.Aplicacao;
 internal sealed class AssinaturasService(AssinaturasDbContext db, IOptions<AssinaturasOptions> options,
   SelecionadorGateway gateways, IAcessoBuscaService acesso, IOptions<RadarOptions> radar) : IAssinaturasService
 {
+  private bool VerumPlusDisponivel => options.Value.VerumPlusHabilitado && radar.Value.Habilitado;
+
   public Task<IReadOnlyList<PlanoConsulta>> ListarPlanosAsync(CancellationToken cancellationToken) =>
     Task.FromResult<IReadOnlyList<PlanoConsulta>>(options.Value.Habilitado
-      ? options.Value.PrecosMensais.Where(x => x.Value > 0 && (x.Key != "VERUM_PLUS" || radar.Value.Habilitado))
+      ? options.Value.PrecosMensais.Where(x => x.Value > 0 && (x.Key != "VERUM_PLUS" || VerumPlusDisponivel))
         .Select(x => new PlanoConsulta(x.Key, x.Value, "BRL", x.Key == "VERUM_PLUS" ? radar.Value.LimiteMonitoramentos : null,
           x.Key == "VERUM_PLUS" ? radar.Value.IntervaloVerificacaoMinutos : null)).ToArray() : []);
 
@@ -39,8 +41,8 @@ internal sealed class AssinaturasService(AssinaturasDbContext db, IOptions<Assin
     if (!options.Value.Habilitado)
       throw new ErroAplicacaoException("PAGAMENTOS_DESABILITADOS", "As contratações estão temporariamente indisponíveis.", TipoErro.Indisponivel);
 
-    if (pedido.Plano == "VERUM_PLUS" && !radar.Value.Habilitado)
-      throw new ErroAplicacaoException("PLANO_INDISPONIVEL", "O Radar ainda não está disponível neste ambiente.", TipoErro.Indisponivel);
+    if (pedido.Plano == "VERUM_PLUS" && !VerumPlusDisponivel)
+      throw new ErroAplicacaoException("PLANO_INDISPONIVEL", "Verum Plus indisponível para contratação.", TipoErro.Indisponivel);
 
     await acesso.PrepararAsync(AtorBusca.Conta(contaId), cancellationToken);
 

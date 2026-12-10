@@ -6,6 +6,9 @@ public sealed record OfertaConsultada(
 {
   public Guid LojaId { get; init; }
 
+  public string? CondicaoProduto { get; init; }
+
+
   public decimal? ConfiancaLoja { get; init; }
 
   public decimal? ConfiancaDado { get; init; }

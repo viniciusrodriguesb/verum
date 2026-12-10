@@ -130,13 +130,13 @@ internal sealed class MercadoPagoGateway(IHttpClientFactory clients, IOptions<Me
     while (true)
     {
       var pagina = await EnviarAsync<PesquisaResposta<T>>(HttpMethod.Get,
-        $"{caminho}&limit=50&offset={offset}", null, cancellationToken);
+        $"{caminho}&offset={offset}", null, cancellationToken);
 
       foreach (var resultado in pagina.Results) yield return resultado;
 
       offset += pagina.Results.Count;
 
-      if (pagina.Results.Count == 0 || (pagina.Paging is null ? pagina.Results.Count < 50 : offset >= pagina.Paging.Total)) yield break;
+      if (pagina.Results.Count == 0 || pagina.Paging is null || offset >= pagina.Paging.Total) yield break;
     }
   }
 

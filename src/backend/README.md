@@ -215,13 +215,14 @@ Ative os tópicos payment, subscription_preapproval e subscription_authorized_pa
 | Configuração da API                     | Preenchimento                                                      |
 | --------------------------------------- | ------------------------------------------------------------------ |
 | Assinaturas__Habilitado                 | true somente após configurar e migrar                              |
+| Assinaturas__VerumPlusHabilitado        | Liberação comercial do Verum Plus. Padrão false                    |
 | Assinaturas__Gateway                    | MercadoPago                                                        |
 | Assinaturas__PrecosMensais__BUSCA_PLUS  | Valor mensal aprovado, com ponto decimal                           |
 | Assinaturas__PrecosMensais__VERUM_PLUS  | Valor mensal aprovado, com ponto decimal                           |
 | Assinaturas__MercadoPago__AccessToken   | Access Token privado da conta vendedora do ambiente                |
 | Assinaturas__MercadoPago__WebhookSecret | Segredo Webhooks da aplicação correspondente                       |
 | Assinaturas__MercadoPago__CollectorId   | User ID do vendedor que recebe a cobrança                          |
-| Assinaturas__MercadoPago__Producao      | false em testes; true apenas em produção                           |
+| Assinaturas__MercadoPago__Producao      | Valor esperado de `live_mode` na resposta da API de pagamentos       |
 | Assinaturas__MercadoPago__UrlRetorno    | URL pública HTTPS do frontend                                      |
 | Assinaturas__MercadoPago__UrlWebhook    | URL pública HTTPS da API terminada em /api/v1/webhooks/mercadopago |
 
@@ -231,7 +232,7 @@ Antes de produção, conclua uma contratação no ambiente do provedor, confirme
 
 Pagamentos permanecem desabilitados no arquivo padrão, com preços e credenciais vazios. Os testes automatizados usam HTTP simulado do gateway e PostgreSQL real; não substituem a homologação no Mercado Pago. A tela de conta utiliza os contratos de contratação e acompanha a confirmação pelo backend.
 
-Nos testes manuais, use uma conta Verum de homologação com o e-mail do comprador de teste do Mercado Pago, pois o backend usa o e-mail confirmado da conta como payer_email. Use uma conta de teste com e-mail verificado no Keycloak e abra o checkout em uma sessão separada da conta vendedora.
+Nos testes manuais, use uma conta Verum de homologação com o e-mail do comprador de teste do Mercado Pago, pois o backend usa o e-mail confirmado da conta como payer_email. Use uma conta de teste com e-mail verificado no Keycloak e abra o checkout em uma sessão separada da conta vendedora. No fluxo hospedado, o token de produção de um vendedor de teste pode retornar `live_mode: true`. Nesse caso, configure `Producao=true` no ambiente local e mantenha o `CollectorId` do vendedor de teste.
 
 A regressão de pagamentos inclui 200 entregas de webhook com quatro processadores, confirmação única de pagamento/benefício, rollback e ausência de transação durante HTTP. Instale o SDK indicado no `global.json`; os resultados atuais devem ser obtidos pelo CI e pela execução local, sem depender de contagens históricas deste documento.
 
