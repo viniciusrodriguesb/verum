@@ -2,19 +2,29 @@ name: Backend CI
 on:
   pull_request:
     branches: [main]
-    paths: ["src/backend/**", "deploy/api/**", "deploy/worker-*/**", "deploy/migrations/**", "deploy/scripts/migrate.sh", "deploy/scripts/package-release.sh", ".github/workflows/backend-ci.yml", ".github/workflows/container-image.yml", ".dockerignore", ".editorconfig"]
+    paths: &backend-paths
+      - src/backend/**
+      - deploy/api/**
+      - deploy/worker-*/**
+      - deploy/migrations/**
+      - deploy/scripts/deploy-service.sh
+      - deploy/scripts/migrate.sh
+      - deploy/scripts/package-release.sh
+      - .github/workflows/backend-ci.yml
+      - .github/workflows/container-image.yml
+      - .dockerignore
+      - .editorconfig
   push:
     branches: [main]
-    paths: ["src/backend/**", "deploy/api/**", "deploy/worker-*/**", "deploy/migrations/**", "deploy/scripts/migrate.sh", "deploy/scripts/package-release.sh", ".github/workflows/backend-ci.yml", ".github/workflows/container-image.yml", ".dockerignore", ".editorconfig"]
+    paths: *backend-paths
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: backend-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
-    # Mantém a base de dependências do Chromium estável entre atualizações do runner.
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:
@@ -22,7 +32,7 @@ jobs:
         working-directory: src/backend
     services:
       postgres:
-        image: postgres:16.15-alpine
+        image: postgres:16.15-alpine@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: verum
@@ -32,7 +42,7 @@ jobs:
         image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
         ports: ["6379:6379"]
       rabbitmq:
-        image: rabbitmq:4.2-management
+        image: rabbitmq:4.2-management@sha256:576aeaa75079aaa056cbec02de01327105d9c4dac6ab5281fc837993d0dacc20
         env:
           RABBITMQ_DEFAULT_USER: admin
           RABBITMQ_DEFAULT_PASS: admin123
@@ -45,23 +55,45 @@ jobs:
       VERUM_TEST_PLAYWRIGHT: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Validar manifestos e scripts de implantação
+        working-directory: .
+        run: bash deploy/scripts/validate.sh
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: src/backend/global.json
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('src/backend/Directory.Packages.props', 'src/backend/**/*.csproj', 'src/backend/global.json') }}
       - run: dotnet restore Verum.Backend.slnx
       - run: dotnet format style Verum.Backend.slnx --no-restore --diagnostics IDE0005 --severity info --verify-no-changes
       - run: dotnet build Verum.Backend.slnx -c Release --no-restore
-      - name: Instalar Chromium para testes locais
-        shell: pwsh
-        run: ./Tests/Verum.Tests.Integracao/bin/Release/net10.0/playwright.ps1 install --with-deps chromium
-      - name: Executar regressão
-        run: dotnet test Verum.Backend.slnx -c Release --no-build --logger trx --results-directory TestResults
-      - uses: actions/upload-artifact@v4
+      - name: Executar regressão com Chromium
+        env:
+          # A versão da imagem acompanha Microsoft.Playwright em Directory.Packages.props.
+          PLAYWRIGHT_IMAGE: mcr.microsoft.com/playwright/dotnet:v1.63.0-noble@sha256:aa3eaf29a65df8c93fc32ab20cf9359f4d8ecc53e6e89f79378647ace87b46b3
+        run: |
+          # Os testes acessam PostgreSQL, Redis e RabbitMQ pelas portas locais do runner.
+          docker run --rm --init --network host --ipc host \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=$GITHUB_WORKSPACE" \
+            --mount "type=bind,source=$DOTNET_ROOT,target=$DOTNET_ROOT,readonly" \
+            --mount "type=bind,source=$HOME/.nuget/packages,target=$HOME/.nuget/packages,readonly" \
+            --workdir "$PWD" \
+            --env HOME=/tmp \
+            --env DOTNET_ROOT \
+            --env DOTNET_CLI_TELEMETRY_OPTOUT \
+            --env "NUGET_PACKAGES=$HOME/.nuget/packages" \
+            --env VERUM_TEST_POSTGRES \
+            --env VERUM_TEST_REDIS \
+            --env VERUM_TEST_RABBITMQ \
+            --env VERUM_TEST_PLAYWRIGHT \
+            "$PLAYWRIGHT_IMAGE" "$DOTNET_ROOT/dotnet" test Verum.Backend.slnx \
+            -c Release --no-build --logger trx --results-directory TestResults
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: backend-tests

@@ -2,19 +2,29 @@ name: Deploy configuration CI
 on:
   pull_request:
     branches: [main]
-    paths: ["deploy/**", ".github/workflows/deploy*.yml"]
+    paths: &deploy-paths
+      - deploy/**
+      - .github/workflows/**
   push:
     branches: [main]
-    paths: ["deploy/**", ".github/workflows/deploy*.yml"]
+    paths: *deploy-paths
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Validar workflows do GitHub Actions
+        run: |
+          docker run --rm \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --workdir /repo \
+            rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
       - run: bash deploy/scripts/validate.sh
       - run: bash deploy/tests/deploy-service.test.sh
       - run: bash deploy/tests/backup.test.sh

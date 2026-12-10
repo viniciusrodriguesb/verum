@@ -2,24 +2,18 @@ name: Frontend CI
 
 on:
   pull_request:
-    branches:
-      - main
-    paths:
-      - "src/frontend/web/**"
-      - ".github/workflows/frontend-ci.yml"
-      - ".editorconfig"
-      - ".dockerignore"
-      - ".github/workflows/container-image.yml"
+    branches: [main]
+    paths: &frontend-paths
+      - src/frontend/web/**
+      - deploy/web/**
+      - .github/workflows/frontend-ci.yml
+      - .github/workflows/container-image.yml
+      - .editorconfig
+      - .dockerignore
 
   push:
-    branches:
-      - main
-    paths:
-      - "src/frontend/web/**"
-      - ".github/workflows/frontend-ci.yml"
-      - ".editorconfig"
-      - ".dockerignore"
-      - ".github/workflows/container-image.yml"
+    branches: [main]
+    paths: *frontend-paths
 
   workflow_dispatch:
 
@@ -28,7 +22,7 @@ permissions:
 
 concurrency:
   group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -40,21 +34,26 @@ env:
 jobs:
   validar-codigo:
     name: Validar código
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     steps:
-      - name: Obter código-fonte
-        uses: actions/checkout@v5
+      - &checkout
+        name: Obter código-fonte
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v6
+      - &setup-node
+        name: Configurar Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: src/frontend/web/.nvmrc
           cache: npm
           cache-dependency-path: src/frontend/web/package-lock.json
 
-      - name: Instalar dependências
+      - &npm-ci
+        name: Instalar dependências
         run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Validar formatação
@@ -65,31 +64,22 @@ jobs:
 
   testar-aplicacao:
     name: Executar testes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs:
       - validar-codigo
 
     steps:
-      - name: Obter código-fonte
-        uses: actions/checkout@v5
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: src/frontend/web/.nvmrc
-          cache: npm
-          cache-dependency-path: src/frontend/web/package-lock.json
-
-      - name: Instalar dependências
-        run: npm ci --prefer-offline --no-audit --no-fund
+      - *checkout
+      - *setup-node
+      - *npm-ci
 
       - name: Executar testes e gerar cobertura
         run: npm run test:ci
 
       - name: Publicar cobertura
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cobertura-${{ github.sha }}
           path: src/frontend/web/coverage/
@@ -98,53 +88,36 @@ jobs:
 
   auditar-dependencias:
     name: Auditar dependências
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs:
       - validar-codigo
 
     steps:
-      - name: Obter código-fonte
-        uses: actions/checkout@v5
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: src/frontend/web/.nvmrc
-          cache: npm
-          cache-dependency-path: src/frontend/web/package-lock.json
+      - *checkout
+      - *setup-node
 
       - name: Auditar dependências de produção
         run: npm audit --omit=dev --audit-level=high
 
   buildar-producao:
     name: Build de produção
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs:
-      - validar-codigo
       - testar-aplicacao
       - auditar-dependencias
 
     steps:
-      - name: Obter código-fonte
-        uses: actions/checkout@v5
-
-      - name: Configurar Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: src/frontend/web/.nvmrc
-          cache: npm
-          cache-dependency-path: src/frontend/web/package-lock.json
-
-      - name: Instalar dependências
-        run: npm ci --prefer-offline --no-audit --no-fund
+      - *checkout
+      - *setup-node
+      - *npm-ci
 
       - name: Gerar build de produção
         run: npm run build:production
 
       - name: Publicar build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: verum-web-${{ github.sha }}
           path: src/frontend/web/dist/
