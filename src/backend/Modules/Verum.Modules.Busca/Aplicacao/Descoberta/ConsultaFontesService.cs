@@ -38,10 +38,14 @@ internal sealed class ConsultaFontesService(IConsultaLoja lojas, IDescobertaProd
     var principais = itens.OrderBy(x => NormalizacaoOferta.Correspondencia(consulta, x.Nome))
       .ThenByDescending(x => NormalizacaoOferta.Relevancia(consulta, x.Nome)).Take(3).ToArray();
 
+    using var verificacao = CancellationTokenSource.CreateLinkedTokenSource(prazo);
+
+    verificacao.CancelAfter(TimeSpan.FromSeconds(6));
+
     try
     {
-      var verificacoes = await Task.WhenAll(principais.Select(x => lojas.VerificarAnuncioAsync(x.Fonte, x.Url, prazo)))
-        .WaitAsync(TimeSpan.FromSeconds(6), prazo);
+      var verificacoes = await Task.WhenAll(principais.Select(x => lojas.VerificarAnuncioAsync(x.Fonte, x.Url, verificacao.Token)))
+        .WaitAsync(verificacao.Token);
 
       for (var i = 0; i < principais.Length; i++)
       {

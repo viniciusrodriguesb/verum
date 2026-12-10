@@ -84,7 +84,7 @@ public sealed class NovasLojasReaisTests(ITestOutputHelper output)
   }
 
   [NovasLojasFact]
-  public async Task TresProdutosReaisCorrespondemESelecionamAteDozeOfertas()
+  public async Task ProdutosReaisCorrespondemESelecionamAteDozeOfertas()
   {
     var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
@@ -115,7 +115,7 @@ public sealed class NovasLojasReaisTests(ITestOutputHelper output)
 
     var falhas = new List<string>();
 
-    foreach (var consulta in new[] { "televisão 4k", "iphone 17", "samsung s25" })
+    foreach (var consulta in new[] { "televisão 4k", "iphone 17", "samsung s25", "ryzen 7", "mouse", "mouse wireless" })
     {
       var coleta = await fontes.ConsultarAsync(consulta, 0, CancellationToken.None);
 

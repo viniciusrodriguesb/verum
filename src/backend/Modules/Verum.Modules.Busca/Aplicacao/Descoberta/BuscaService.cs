@@ -12,12 +12,15 @@ using Verum.Modules.Busca.Contratos.Cache;
 using Verum.Modules.Busca.Contratos.DTOs;
 using Verum.Modules.Busca.Dominio;
 using Verum.Modules.Busca.Infraestrutura.Persistencia;
+using Verum.Modules.Catalogo.Contratos;
+using Verum.Modules.Ofertas.Contratos.Descoberta;
 using BuscaEntidade = Verum.Modules.Busca.Dominio.Busca;
 
 namespace Verum.Modules.Busca.Aplicacao.Descoberta;
 
 internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> options, IBuscaCache cache,
-  IAcessoBuscaService acesso, ISendEndpointProvider? sender = null) : IBuscaService
+  IAcessoBuscaService acesso, ICatalogoDescobertaService catalogo, IOfertasDescobertaService ofertas,
+  ISendEndpointProvider? sender = null) : IBuscaService
 {
   private static readonly TimeSpan JanelaEntrega = TimeSpan.FromMinutes(1);
 
@@ -37,7 +40,7 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
     await db.Database.ExecuteSqlInterpolatedAsync(
       $"SELECT pg_advisory_xact_lock(hashtextextended({ator.Chave}, 710003))", cancellationToken);
 
-    var existente = await db.Buscas.SingleOrDefaultAsync(x => x.ContaId == ator.ContaId
+    var existente = await db.Buscas.Include(x => x.Resultado).SingleOrDefaultAsync(x => x.ContaId == ator.ContaId
       && x.VisitanteId == ator.VisitanteId && x.ChaveIdempotencia == chave, cancellationToken);
 
     if (existente is not null)
@@ -45,7 +48,7 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
       if (existente.ConsultaOriginal != consulta)
         throw new ErroAplicacaoException("IDEMPOTENCIA_CONFLITO", "A chave já foi usada com outra consulta.", TipoErro.Conflito);
 
-      return new(existente.Id, existente.Status.ToString());
+      return new(existente.Id, existente.Status.ToString(), existente.Resultado?.QuantidadeExibida > 0);
     }
 
     var busca = new BuscaEntidade(chave, consulta, DateTimeOffset.UtcNow.AddSeconds(options.Value.PrazoSegundos),
@@ -62,6 +65,8 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
 
     db.Etapas.Add(etapa);
 
+    var resultadoDisponivel = await TentarEntregaImediataAsync(busca, cancellationToken);
+
     var endpoint = await sender.GetSendEndpoint(new Uri("queue:" + options.Value.FilaSolicitacoes));
 
     await endpoint.Send(new BuscaSolicitada(busca.Id), context => context.CorrelationId = busca.Id, cancellationToken);
@@ -70,7 +75,31 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
 
     await transacao.CommitAsync(cancellationToken);
 
-    return new(busca.Id, busca.Status.ToString());
+    return new(busca.Id, busca.Status.ToString(), resultadoDisponivel);
+  }
+
+  private async Task<bool> TentarEntregaImediataAsync(BuscaEntidade busca, CancellationToken cancellationToken)
+  {
+    if (!options.Value.EntregaImediataHabilitada || !NormalizacaoOferta.ConsultaEspecifica(busca.ConsultaOriginal))
+      return false;
+
+    var atuais = await SnapshotBusca.ObterAtuaisAsync(busca, catalogo, ofertas, cancellationToken);
+
+    if (atuais.Count < options.Value.MinimoOfertas) return false;
+
+    var fundamentadas = await ofertas.ObterFundamentosRankingAsync(atuais, cancellationToken);
+
+    var ranking = RankingOfertas.Classificar(fundamentadas, options.Value.MaximoResultados, busca.ConsultaOriginal);
+
+    if (ranking.Count < options.Value.MinimoOfertas) return false;
+
+    var resultado = new ResultadoBusca(busca.Id, RankingOfertas.Versao, atuais.Count, ranking.Count, false);
+
+    db.Resultados.Add(resultado);
+
+    SnapshotBusca.AdicionarOfertas(db, resultado.Id, ranking);
+
+    return true;
   }
 
   public async Task<IReadOnlyList<BuscaHistorico>> ObterHistoricoAsync(AtorBusca ator, CancellationToken cancellationToken)
@@ -88,10 +117,13 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
   {
     var busca = await db.Buscas
                         .AsNoTracking()
+                        .Include(x => x.Resultado)
                         .SingleOrDefaultAsync(x => x.Id == buscaId && x.ContaId == ator.ContaId && x.VisitanteId == ator.VisitanteId, cancellationToken)
       ?? throw new ErroAplicacaoException("BUSCA_NAO_ENCONTRADA", "Busca não encontrada.", TipoErro.NaoEncontrado);
 
-    if (!busca.ConcluidaEm.HasValue)
+    var inicial = !busca.ConcluidaEm.HasValue;
+
+    if (inicial && busca.Resultado is null)
     {
       var expirou = busca.ExpiraEm.Add(JanelaEntrega) <= DateTimeOffset.UtcNow;
 
@@ -100,7 +132,7 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
         busca.QuantidadeFontesConsultadas, busca.QuantidadeFontesComSucesso, busca.QuantidadeFontesComFalha, []);
     }
 
-    var armazenado = await cache.ObterResultadoAsync<BuscaConsulta>(buscaId, cancellationToken);
+    var armazenado = inicial ? null : await cache.ObterResultadoAsync<BuscaConsulta>(buscaId, cancellationToken);
 
     if (armazenado is not null) return await EntregarAsync(ator, busca, armazenado, cancellationToken);
 
@@ -113,12 +145,15 @@ internal sealed class BuscaService(BuscaDbContext db, IOptions<BuscaOptions> opt
 
     var ofertas = snapshots.Select(x => JsonSerializer.Deserialize<OfertaResultado>(x)!).ToArray();
 
-    var resultado = new BuscaConsulta(busca.Id, busca.Status.ToString(), busca.EtapaAtual.ToString(), busca.ResultadoParcial,
+    var resultado = new BuscaConsulta(busca.Id, inicial ? nameof(StatusBusca.Concluida) : busca.Status.ToString(),
+      inicial ? nameof(EtapaBusca.Resultado) : busca.EtapaAtual.ToString(), busca.ResultadoParcial,
       busca.MotivoSemResultado?.ToString(), busca.CodigoErro, busca.QuantidadeFontesConsultadas,
-      busca.QuantidadeFontesComSucesso, busca.QuantidadeFontesComFalha, ofertas);
+      busca.QuantidadeFontesComSucesso, busca.QuantidadeFontesComFalha, ofertas,
+      Atualizando: inicial && busca.ExpiraEm > DateTimeOffset.UtcNow);
 
-    await cache.ArmazenarResultadoAsync(buscaId, resultado,
-      ofertas.Length > 0 ? ofertas.Min(x => x.ValidaAte) : DateTimeOffset.UtcNow.AddMinutes(1), cancellationToken);
+    if (!inicial)
+      await cache.ArmazenarResultadoAsync(buscaId, resultado,
+        ofertas.Length > 0 ? ofertas.Min(x => x.ValidaAte) : DateTimeOffset.UtcNow.AddMinutes(1), cancellationToken);
 
     return await EntregarAsync(ator, busca, resultado, cancellationToken);
   }

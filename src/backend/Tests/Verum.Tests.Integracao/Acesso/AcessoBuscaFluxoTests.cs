@@ -140,7 +140,9 @@ public sealed class AcessoBuscaFluxoTests
     {
       var service = new BuscaService(scope.ServiceProvider.GetRequiredService<BuscaDbContext>(),
         scope.ServiceProvider.GetRequiredService<IOptions<BuscaOptions>>(), scope.ServiceProvider.GetRequiredService<IBuscaCache>(),
-        scope.ServiceProvider.GetRequiredService<IAcessoBuscaService>(), new EnvioFalho());
+        scope.ServiceProvider.GetRequiredService<IAcessoBuscaService>(),
+        scope.ServiceProvider.GetRequiredService<Verum.Modules.Catalogo.Contratos.ICatalogoDescobertaService>(),
+        scope.ServiceProvider.GetRequiredService<Verum.Modules.Ofertas.Contratos.Descoberta.IOfertasDescobertaService>(), new EnvioFalho());
 
       await Assert.ThrowsAsync<InvalidOperationException>(() => service.SolicitarAsync(ator, new("ssd kingston", "falha-envio"), default));
     }

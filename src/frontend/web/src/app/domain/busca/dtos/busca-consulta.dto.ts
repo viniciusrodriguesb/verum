@@ -5,6 +5,7 @@ export interface BuscaConsulta {
     'Recebida' | 'Processando' | 'Concluida' | 'ConcluidaSemResultado' | 'Falhou' | 'Expirada';
   readonly etapa: string;
   readonly parcial: boolean;
+  readonly atualizando?: boolean;
   readonly motivo: string | null;
   readonly codigoErro: string | null;
   readonly fontesConsultadas: number;

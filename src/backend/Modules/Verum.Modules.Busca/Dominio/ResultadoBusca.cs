@@ -40,6 +40,14 @@ internal sealed class ResultadoBusca
 
     BuscaId = ValidarBuscaId(buscaId);
 
+    Registrar(versaoRanking, quantidadeAnalisada, quantidadeExibida, parcial, agora);
+  }
+
+  public void Atualizar(string versaoRanking, int quantidadeAnalisada, int quantidadeExibida, bool parcial) =>
+    Registrar(versaoRanking, quantidadeAnalisada, quantidadeExibida, parcial, DateTimeOffset.UtcNow);
+
+  private void Registrar(string versaoRanking, int quantidadeAnalisada, int quantidadeExibida, bool parcial, DateTimeOffset agora)
+  {
     VersaoRanking = ValidarVersaoRanking(versaoRanking);
 
     QuantidadeAnalisada = ValidarQuantidadeAnalisada(quantidadeAnalisada);

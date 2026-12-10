@@ -100,6 +100,11 @@
     </div>
   </section>
 
+  @if (resultado()?.atualizando) {
+    <p role="status" class="mx-auto max-w-7xl px-5 py-3 text-sm text-slate-600">
+      Atualizando ofertas. Você já pode conferir os resultados abaixo.
+    </p>
+  }
   @if (resultado()?.parcial && totalOfertasAnalisadas > 0) {
     <p role="status" class="mx-auto max-w-7xl px-5 py-3 text-sm text-amber-800">
       Resultado parcial: algumas ofertas ou fontes não puderam ser aproveitadas nesta busca.

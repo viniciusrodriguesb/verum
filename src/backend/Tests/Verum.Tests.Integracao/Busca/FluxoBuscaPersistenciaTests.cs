@@ -15,8 +15,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using Verum.BuildingBlocks.Erros;
+using Verum.BuildingBlocks.Identidade;
 using Verum.CrossCutting;
 using Verum.Modules.Busca;
+using Verum.Modules.Busca.Aplicacao.Descoberta;
 using Verum.Modules.Busca.Contratos;
 using Verum.Modules.Busca.Contratos.DTOs;
 using Verum.Modules.Busca.Contratos.InteligenciaArtificial;
@@ -311,6 +313,146 @@ public sealed class FluxoBuscaPersistenciaTests
     Assert.Equal(1, ambiente.Loja.Chamadas);
 
     Assert.Equal(0, segunda.FontesConsultadas);
+  }
+
+  [PostgreSqlFact]
+  public async Task EntregaCatalogoAntesDoWorkerEAtualizaBuscasConcorrentesSemColetaOuCotaDuplicada()
+  {
+    await using var ambiente = await CriarAmbienteComOfertasValidasAsync();
+
+    var primeiro = Guid.NewGuid();
+
+    var segundo = Guid.NewGuid();
+
+    var pedido = new SolicitarBusca("ssd kingston", "atualizacao");
+
+    BuscaAceita a;
+
+    BuscaAceita b;
+
+    await using (var scope = ambiente.Host.Services.CreateAsyncScope())
+    {
+      var buscas = scope.ServiceProvider.GetRequiredService<IBuscaService>();
+
+      a = await buscas.SolicitarAsync(primeiro, pedido, default);
+
+      b = await buscas.SolicitarAsync(segundo, pedido, default);
+
+      Assert.True(a.ResultadoDisponivel);
+
+      Assert.True(b.ResultadoDisponivel);
+
+      Assert.Equal(a, await buscas.SolicitarAsync(primeiro, pedido, default));
+
+      var inicial = await buscas.ObterAsync(primeiro, a.Id, default);
+
+      Assert.True(inicial.Atualizando);
+
+      Assert.Equal(3, inicial.Ofertas.Count);
+
+      Assert.Equal(0, ambiente.Loja.Chamadas);
+
+      await Assert.ThrowsAsync<ErroAplicacaoException>(() => buscas.ObterAsync(segundo, a.Id, default));
+    }
+
+    Task ProcessarAsync(Guid id) => ProcessarEmEscopoAsync(ambiente, id);
+
+    await Task.WhenAll(ProcessarAsync(a.Id), ProcessarAsync(b.Id));
+
+    await ProcessarAsync(a.Id);
+
+    await using var leitura = ambiente.Host.Services.CreateAsyncScope();
+
+    var servico = leitura.ServiceProvider.GetRequiredService<IBuscaService>();
+
+    var atualizado = await servico.ObterAsync(primeiro, a.Id, default);
+
+    var compartilhado = await servico.ObterAsync(segundo, b.Id, default);
+
+    var proximoVisitante = Guid.NewGuid();
+
+    var c = await servico.SolicitarAsync(proximoVisitante, pedido, default);
+
+    Assert.True(c.ResultadoDisponivel);
+
+    Assert.Equal(4, (await servico.ObterAsync(proximoVisitante, c.Id, default)).Ofertas.Count);
+
+    await ProcessarAsync(c.Id);
+
+    Assert.False(atualizado.Atualizando);
+
+    Assert.False(compartilhado.Atualizando);
+
+    Assert.Equal(4, atualizado.Ofertas.Count);
+
+    Assert.Equal(atualizado.Ofertas.Select(x => x.OfertaId), compartilhado.Ofertas.Select(x => x.OfertaId));
+
+    Assert.Equal(1, ambiente.Loja.Chamadas);
+
+    var acesso = leitura.ServiceProvider.GetRequiredService<Verum.Modules.Acesso.Contratos.IAcessoBuscaService>();
+
+    Assert.Equal(1, (await acesso.ObterAsync(AtorBusca.Visitante(primeiro), default)).Utilizado);
+  }
+
+  [PostgreSqlFact]
+  public async Task FalhaDefinitivaDaAtualizacaoMantemOfertasEntregues()
+  {
+    await using var ambiente = await CriarAmbienteComOfertasValidasAsync();
+
+    await using var scope = ambiente.Host.Services.CreateAsyncScope();
+
+    var visitante = Guid.NewGuid();
+
+    var buscas = scope.ServiceProvider.GetRequiredService<IBuscaService>();
+
+    var pedido = await buscas.SolicitarAsync(visitante, new("ssd kingston", "falha-atualizacao"), default);
+
+    var inicial = await buscas.ObterAsync(visitante, pedido.Id, default);
+
+    await scope.ServiceProvider.GetRequiredService<IFalhaBuscaService>().RegistrarAsync(pedido.Id, default);
+
+    var final = await buscas.ObterAsync(visitante, pedido.Id, default);
+
+    Assert.False(final.Atualizando);
+
+    Assert.True(final.Parcial);
+
+    Assert.Equal("Concluida", final.Status);
+
+    Assert.Equal(inicial.Ofertas.Select(x => x.OfertaId), final.Ofertas.Select(x => x.OfertaId));
+  }
+
+  private static async Task ProcessarEmEscopoAsync(Ambiente ambiente, Guid id)
+  {
+    await using var scope = ambiente.Host.Services.CreateAsyncScope();
+
+    await scope.ServiceProvider.GetRequiredService<IProcessamentoBuscaService>().ProcessarAsync(id, default);
+  }
+
+  private static async Task<Ambiente> CriarAmbienteComOfertasValidasAsync()
+  {
+    var ambiente = await Ambiente.CriarAsync(limite: 1, configurar: services =>
+      services.PostConfigure<Verum.Modules.Busca.Aplicacao.Descoberta.Configuracoes.BuscaOptions>(opcoes =>
+        opcoes.EntregaImediataHabilitada = true));
+
+    await using var scope = ambiente.Host.Services.CreateAsyncScope();
+
+    var catalogo = scope.ServiceProvider.GetRequiredService<Verum.Modules.Catalogo.Contratos.ICatalogoDescobertaService>();
+
+    var ofertas = scope.ServiceProvider.GetRequiredService<IOfertasDescobertaService>();
+
+    for (var indice = 1; indice <= 3; indice++)
+    {
+      var item = FluxoFontesTests.Item() with { Url = $"https://www.kabum.com.br/produto/{indice}/ssd-kingston" };
+
+      var oferta = NormalizacaoOferta.DaLoja(item, "kabum", "ssd kingston", DateTimeOffset.UtcNow.AddMinutes(-5))!;
+
+      var variante = await catalogo.RegistrarAsync("ssd kingston", oferta.Nome, oferta.Url, default);
+
+      await ofertas.RegistrarAsync(variante, oferta, default);
+    }
+
+    return ambiente;
   }
 
   [PostgreSqlFact]

@@ -25,7 +25,9 @@ import {
   Subject,
   catchError,
   combineLatest,
+  concatWith,
   map,
+  of,
   startWith,
   switchMap,
   tap,
@@ -258,6 +260,11 @@ export class ResultadosComponent {
             return EMPTY;
           }
           return this.buscas.obter(id).pipe(
+            switchMap((resultado) =>
+              resultado.atualizando
+                ? of(resultado).pipe(concatWith(this.buscas.acompanharAtualizacao(id)))
+                : of(resultado),
+            ),
             catchError((erro: unknown) => {
               this.erro.set(mensagemErroBusca(erro));
               return EMPTY;
@@ -268,6 +275,14 @@ export class ResultadosComponent {
       )
       .subscribe({
         next: (resultado) => {
+          if (!resultado) {
+            this.resultado.update((atual) =>
+              atual?.atualizando ? { ...atual, atualizando: false } : atual,
+            );
+
+            return;
+          }
+
           if (resultado.status === 'Recebida' || resultado.status === 'Processando') {
             void this.roteador.navigate(['/busca/processamento'], {
               queryParams: { id: resultado.id, q: this.formularioBusca.controls.termo.value },
@@ -275,9 +290,28 @@ export class ResultadosComponent {
             });
           } else {
             this.resultado.set(resultado);
+
+            this.ajustarFiltrosDisponiveis();
           }
         },
       });
+  }
+
+  private ajustarFiltrosDisponiveis(): void {
+    const grupos = this.gruposFiltros();
+
+    for (const campo of ['versao', 'loja', 'condicao'] as const) {
+      const controle = this.formularioFiltros.controls[campo];
+
+      if (
+        controle.value &&
+        !grupos.some(
+          (grupo) =>
+            grupo.campo === campo && grupo.opcoes.some((opcao) => opcao.valor === controle.value),
+        )
+      )
+        controle.reset();
+    }
   }
 
   private opcoesFiltro(

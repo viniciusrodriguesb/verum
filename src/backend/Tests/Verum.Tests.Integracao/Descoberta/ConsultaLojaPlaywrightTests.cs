@@ -165,6 +165,44 @@ public sealed class ConsultaLojaPlaywrightTests
   }
 
   [PlaywrightFact]
+  public async Task CancelamentoLiberaVagaMesmoSeOperacaoIgnorarOToken()
+  {
+    await using var provider = Provider("http://127.0.0.1", new() { ["Playwright:ConsultasSimultaneas"] = "1" });
+
+    var navegador = provider.GetRequiredService<NavegadorPlaywright>();
+
+    using var cancelamento = new CancellationTokenSource();
+
+    var iniciou = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    var pendencia = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    var primeira = navegador.ExecutarAsync((_, _) =>
+    {
+      iniciou.SetResult();
+
+      return pendencia.Task;
+    }, cancelamento.Token);
+
+    try
+    {
+      await iniciou.Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+      await cancelamento.CancelAsync();
+
+      await Assert.ThrowsAnyAsync<OperationCanceledException>(() => primeira.WaitAsync(TimeSpan.FromSeconds(8)));
+
+      var proxima = navegador.ExecutarAsync((_, _) => Task.FromResult(2), CancellationToken.None);
+
+      Assert.Equal(2, await proxima.WaitAsync(TimeSpan.FromSeconds(8)));
+    }
+    finally
+    {
+      pendencia.TrySetResult(0);
+    }
+  }
+
+  [PlaywrightFact]
   public async Task CancelamentoLiberaVagaENaoInterrompeProximaConsulta()
   {
     await using var site = await SiteLocal.CriarAsync();

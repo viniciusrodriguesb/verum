@@ -16,6 +16,8 @@ Frontend Angular organiza infraestrutura de aplicação em Core, funcionalidades
 
 Fluxo: identificar visitante/conta → validar acesso e reservar cota → persistir solicitação e Outbox → RabbitMQ → Worker Descoberta → reutilizar catálogo/ofertas válidas → consultar fontes necessárias → normalizar, validar e deduplicar → classificar → persistir snapshot → acompanhar pelo mesmo ID.
 
+Quando a entrega imediata estiver habilitada, a API pode publicar o snapshot inicial antes do worker, desde que o catálogo tenha o mínimo configurado de ofertas vigentes e elegíveis após o ranking. O Angular abre a listagem e acompanha a mesma busca enquanto o worker atualiza o catálogo compartilhado. Atualizações do mesmo termo são serializadas e reaproveitam observações recentes. O worker substitui a revisão do snapshot atomicamente ao selecionar ofertas mais recentes. Falhas de atualização preservam as ofertas já entregues.
+
 O primeiro acesso ao resultado com ofertas confirma o consumo. Falha, expiração sem ofertas e resultado vazio liberam a reserva. Uma reserva que não foi usada expira um minuto após o prazo de processamento. Se o usuário voltar depois, a entrega usa a cota disponível nesse momento. Reenvio com a mesma chave recupera a solicitação sem consumir outra cota. Nenhum POST é repetido automaticamente para contornar resposta incerta. Resultado, histórico e cache respeitam o proprietário da busca; token inválido não é convertido em visitante.
 
 O MVP seleciona até 12 ofertas elegíveis, sem paginação e sem frete. Uma fonte falhar não interrompe as demais. Pode haver menos de 12 resultados, nenhum resultado ou cobertura parcial; não completar a lista com produtos incompatíveis nem apresentar falha técnica como ausência de estoque.
